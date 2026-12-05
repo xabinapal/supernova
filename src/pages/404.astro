@@ -1,0 +1,19 @@
+---
+import Site from '../layouts/Site.astro'
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+---
+
+<Site
+  path="/404.html"
+  title="Page not found"
+  description="The requested page could not be found."
+  noindex
+>
+  <p class="eyebrow">Website</p>
+  <h1>Page not found.</h1>
+  <p>Check the address or find your way back using the link below.</p>
+  <nav aria-label="Site navigation">
+    <a href={`${base}/`}>Go to the home page</a>
+  </nav>
+</Site>
