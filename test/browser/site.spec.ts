@@ -3,6 +3,16 @@ import { expect, localPages, test } from "./site-fixture";
 
 const base = (process.env.ASTRO_BASE_PATH || "").replace(/\/$/, "");
 
+test("Markdown and llms.txt open as UTF-8", async ({ page }) => {
+  for (const file of ["index.md", "llms.txt"]) {
+    const response = await page.goto(`${base}/${file}`);
+    expect(response?.status(), file).toBe(200);
+    expect(await page.evaluate(() => document.characterSet), file).toBe(
+      "UTF-8",
+    );
+  }
+});
+
 for (const width of [320, 1440]) {
   for (const route of [...new Set([...localPages, "/404.html"])]) {
     test(`${route} is accessible and reflows at ${width}px`, async ({

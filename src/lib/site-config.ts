@@ -1,4 +1,11 @@
-import { readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import {
+  glob,
+  readdir,
+  readFile,
+  rename,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { URL } from "node:url";
 import type { AstroIntegration, AstroUserConfig } from "astro";
 import sitemap from "@astrojs/sitemap";
@@ -56,6 +63,16 @@ export function createSiteConfig(
               new URL("sitemap.xml", dir),
             );
             await unlink(new URL("sitemap-index.xml", dir));
+            // GitHub Pages and Astro preview cannot set per-file charset headers.
+            // A UTF-8 BOM lets browsers decode the generated text correctly.
+            const utf8 = new TextDecoder("utf-8", { fatal: true });
+            for await (const name of glob(["**/*.md", "llms.txt"], {
+              cwd: dir,
+            })) {
+              const file = new URL(name, dir);
+              const text = utf8.decode(await readFile(file));
+              await writeFile(file, `\uFEFF${text}`);
+            }
             // GitHub Pages has no custom headers. Apply noindex after
             // astro-llms-txt has processed the public pages.
             if (!noindex) return;
