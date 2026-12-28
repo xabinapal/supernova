@@ -21,8 +21,6 @@ env:
   ASTRO_SITE_ORIGIN: ${{ vars.ASTRO_SITE_ORIGIN }}
   ASTRO_BASE_PATH: ${{ vars.ASTRO_BASE_PATH }}
   SITE_NOINDEX: ${{ github.ref != 'refs/heads/main' }}
-  PUBLIC_ENABLE_CONSENT: ${{ github.ref == 'refs/heads/main' && vars.PUBLIC_ENABLE_CONSENT || 'false' }}
-  PUBLIC_GA_MEASUREMENT_ID: ${{ github.ref == 'refs/heads/main' && vars.PUBLIC_GA_MEASUREMENT_ID || '' }}
   DEPLOY_TO_CLOUDFLARE: >-
     ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
         (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
@@ -62,6 +60,15 @@ jobs:
         run: make bootstrap
       - name: install chromium
         run: npx playwright install --with-deps --only-shell chromium
+      - name: load public site settings
+        env:
+          SETTINGS: ${{ toJSON(vars) }}
+        run: |
+          jq -r '
+            to_entries[] | select(.key | startswith("PUBLIC_"))
+            | if (.value | test("[\r\n]")) then error("Expected a single line for \(.key)")
+              else "\(.key)=\(.value)" end
+          ' <<< "$SETTINGS" >> "$GITHUB_ENV"
       - name: check project paths
         run: ASTRO_SITE_ORIGIN=https://example.invalid ASTRO_BASE_PATH=/project make test test-browser test-integrations
       - name: check preview indexing

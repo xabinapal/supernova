@@ -1,4 +1,4 @@
-import { readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { appendFile, readdir, rename, unlink } from "node:fs/promises";
 import { URL } from "node:url";
 import type { AstroIntegration, AstroUserConfig } from "astro";
 import sitemap from "@astrojs/sitemap";
@@ -37,12 +37,10 @@ export function createSiteConfig(
       sitemap({
         filter: (url) => !isNoindexPath(new URL(url).pathname, base),
       }),
-      ...extraIntegrations,
-      llmsTxt({ llmsFullTxt: false }),
       {
         name: "static-site-output",
         hooks: {
-          "astro:build:done": async ({ dir, assets }) => {
+          "astro:build:done": async ({ dir }) => {
             const chunks = (await readdir(dir)).filter((file) =>
               /^sitemap-\d+\.xml$/.test(file),
             );
@@ -56,23 +54,17 @@ export function createSiteConfig(
               new URL("sitemap.xml", dir),
             );
             await unlink(new URL("sitemap-index.xml", dir));
-            // GitHub Pages has no custom headers. Apply noindex after
-            // astro-llms-txt has processed the public pages.
-            if (!noindex) return;
-            for (const file of [...assets.values()].flat()) {
-              if (!file.pathname.endsWith(".html")) continue;
-              const html = await readFile(file, "utf8");
-              await writeFile(
-                file,
-                html.replace(
-                  /<meta name="robots"[^>]*>/i,
-                  '<meta name="robots" content="noindex,follow">',
-                ),
+            if (noindex) {
+              await appendFile(
+                new URL("_headers", dir),
+                "\n/*\n  X-Robots-Tag: noindex\n",
               );
             }
           },
         },
       },
+      ...extraIntegrations,
+      llmsTxt({ llmsFullTxt: false }),
     ],
     vite: {
       plugins: [tailwindcss()],

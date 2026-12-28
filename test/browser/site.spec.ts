@@ -1,3 +1,4 @@
+import { glob } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, localPages, test } from "./site-fixture";
 
@@ -28,6 +29,12 @@ test("Cloudflare serves static pages and headers", async ({
     const alias = await request.get(route.slice(0, -1), { maxRedirects: 0 });
     expect([301, 302, 307, 308]).toContain(alias.status());
     expect(new URL(alias.headers().location, page.url()).pathname).toBe(route);
+  }
+  const markdown = await Array.fromAsync(glob("**/*.md", { cwd: "dist" }));
+  expect(markdown).toContain("index.md");
+  for (const file of ["sitemap.xml", "llms.txt", ...markdown]) {
+    const response = await request.get(`/${file}`, { maxRedirects: 0 });
+    expect(response.status(), file).toBe(200);
   }
   const missing = await request.get("/missing-page/");
   expect(missing.status()).toBe(404);

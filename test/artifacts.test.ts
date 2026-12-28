@@ -8,7 +8,6 @@ import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { loadEnv } from "vite";
 import { documentationPath } from "../src/data/documentation.ts";
 import { site } from "../src/lib/site.ts";
-import { isNoindexPath } from "../src/lib/indexing.ts";
 
 type HtmlNode = {
   nodeName: string;
@@ -166,8 +165,7 @@ test("generated pages have valid HTML and complete page metadata", () => {
     assert.ok(attr(meta(nodes, "name", "twitter:image"), "content"), path);
     assert.ok(attr(meta(nodes, "name", "twitter:card"), "content"), path);
     const robots = attr(meta(nodes, "name", "robots"), "content");
-    const noindex = env.SITE_NOINDEX === "true" || isNoindexPath(path, base);
-    assert.equal(robots, noindex ? "noindex,follow" : "index,follow", path);
+    if (path.endsWith("/404.html")) assert.match(robots ?? "", /noindex/);
   }
 });
 
@@ -262,6 +260,14 @@ test("internal links, assets, and fragments resolve within the build", () => {
   }
 });
 
+test("site-wide noindex only sets the Cloudflare response header", async () => {
+  const headers = await readFile(join(dist, "_headers"), "utf8");
+  assert.equal(
+    /^ *X-Robots-Tag: noindex$/im.test(headers),
+    env.SITE_NOINDEX === "true",
+  );
+});
+
 test("robots and sitemap list the public pages", async () => {
   const robots = await readFile(join(dist, "robots.txt"), "utf8");
   const sitemapFiles = files
@@ -281,9 +287,23 @@ test("robots and sitemap list the public pages", async () => {
     : [parsed.url];
   const urls = entries.map((entry) => entry.loc);
   assert.equal(new Set(urls).size, urls.length);
-  const indexablePages = [...pages.keys()]
-    .filter((path) => !isNoindexPath(path, base))
-    .map((path) => `${origin}${path}`);
+  for (const url of urls) {
+    const path = new URL(url).pathname;
+    const page = pages.get(path) ?? pages.get(`${path}/`);
+    assert.ok(page, path);
+    assert.doesNotMatch(
+      attr(meta(page.nodes, "name", "robots"), "content") ?? "",
+      /noindex/i,
+      path,
+    );
+  }
+  assert.ok(urls.includes(`${origin}${base}/`));
+  const indexablePages = [...pages]
+    .filter(
+      ([, { nodes }]) =>
+        !/noindex/i.test(attr(meta(nodes, "name", "robots"), "content") ?? ""),
+    )
+    .map(([path]) => `${origin}${path}`);
   assert.deepEqual(new Set(urls), new Set(indexablePages));
   assert.deepEqual(
     [...robots.matchAll(/^Sitemap:[ \t]*(\S+)[ \t]*$/gm)].map(
@@ -315,11 +335,14 @@ test("LLM index and Markdown alternatives cover indexable pages", async () => {
     const describedBy = nodes.filter(
       (node) => node.tagName === "link" && attr(node, "rel") === "describedby",
     );
+    const noindex = /noindex/i.test(
+      attr(meta(nodes, "name", "robots"), "content") ?? "",
+    );
     const markdownPath =
       path === `${base}/`
         ? `${path}index.md`
         : `${path.replace(/(?:\/|\.html)$/, "")}.md`;
-    if (isNoindexPath(path, base)) {
+    if (noindex) {
       assert.deepEqual(alternate, [], path);
       assert.deepEqual(describedBy, [], path);
       assert.ok(!paths.has(markdownPath), markdownPath);

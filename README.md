@@ -41,9 +41,9 @@ alternatives for indexable pages such as `/features.md`. Add
 `make build` and `make preview` to view these files locally; the development
 server does not generate them.
 
-`SITE_NOINDEX=true` marks built HTML pages `noindex` without changing the
-sitemap, Markdown or integrations. To exclude individual pages from the
-sitemap and Markdown, add their paths to `noindexPaths` in `src/lib/indexing.ts`.
+`SITE_NOINDEX=true` adds an `X-Robots-Tag: noindex` header on Cloudflare
+without changing the pages or disabling integrations. To exclude individual
+pages, add their paths to `noindexPaths` in `src/lib/indexing.ts`.
 
 Export `ASTRO_SITE_ORIGIN` and `ASTRO_BASE_PATH` to set the public URL and
 path. They default to `https://example.com` and `/` for local builds.
@@ -78,8 +78,9 @@ your Cloudflare account's `workers.dev` subdomain.
 GitHub Actions deploys the checked build to Cloudflare after all checks pass:
 `main` goes to production, and `develop` and same-repository pull requests get
 previews when deployment settings are available. Pull requests without those
-settings still run checks. Previews are marked noindex and have analytics
-disabled.
+settings still run checks. All deployments use the same single-line `PUBLIC_*`
+repository variables. Previews set `SITE_NOINDEX=true` and remain publicly
+accessible.
 
 Disable Cloudflare Workers Builds production and preview triggers if the
 repository is connected there; otherwise they can deploy without these checks.
