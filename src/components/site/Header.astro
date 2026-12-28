@@ -70,6 +70,7 @@ const isCurrent = (path: string) =>
                 <li>
                   <a
                     href={href(item.path)}
+                    x-on:click="open = null"
                     aria-current={isCurrent(item.path) ? "page" : undefined}
                   >
                     {item.label}
@@ -103,8 +104,6 @@ const isCurrent = (path: string) =>
   x-ref="sheet"
   class="nav-sheet"
   x-bind:class="{ 'is-open': sheet }"
-  x-on:click="closeForLink($event)"
-  x-on:auxclick="if ($event.button === 1) setTimeout(() => closeForLink($event), 0)"
   tabindex="-1"
   inert
   x-bind:inert="!sheet"
@@ -175,7 +174,6 @@ import Alpine from "alpinejs";
 
 Alpine.data("mobileNav", () => ({
   sheet: false,
-  pageScrollY: 0,
 
   init() {
     this.syncBackgroundInert(this.sheet);
@@ -198,10 +196,9 @@ Alpine.data("mobileNav", () => ({
       return;
     }
 
-    this.pageScrollY = window.scrollY;
     this.sheet = true;
     this.$nextTick(() => {
-      window.scrollTo({ top: 0, behavior: "instant" });
+      this.$refs.sheet.scrollTop = 0;
       const firstLink = [
         ...this.$refs.sheet.querySelectorAll<HTMLElement>("nav a[href]"),
       ].find(
@@ -209,11 +206,7 @@ Alpine.data("mobileNav", () => ({
           !element.closest("details:not([open])") &&
           element.getClientRects().length > 0,
       );
-      if (firstLink) {
-        firstLink.focus({ preventScroll: true });
-      } else {
-        this.$refs.sheet.focus();
-      }
+      (firstLink ?? this.$refs.sheet).focus({ preventScroll: true });
     });
   },
 
@@ -229,25 +222,17 @@ Alpine.data("mobileNav", () => ({
       !event.altKey &&
       (!link.target || link.target.toLowerCase() === "_self") &&
       !link.hasAttribute("download");
-    const samePageFragment =
-      sameTabNavigation &&
-      link.hash &&
-      link.origin === location.origin &&
-      link.pathname === location.pathname &&
-      link.search === location.search;
-    this.closeSheet(samePageFragment ? null : undefined, !sameTabNavigation);
+    // Let native navigation move focus, including for same-page fragments.
+    this.closeSheet(sameTabNavigation ? null : undefined);
   },
 
-  closeSheet(returnFocus?: HTMLElement | null, restoreScroll = true) {
+  closeSheet(returnFocus?: HTMLElement | null) {
     if (!this.sheet) return;
 
     this.sheet = false;
+    if (returnFocus === null) return;
     this.$nextTick(() => {
-      const target =
-        returnFocus === null ? null : (returnFocus ?? this.$refs.burger);
-      if (restoreScroll)
-        window.scrollTo({ top: this.pageScrollY, behavior: "instant" });
-      target?.focus({ preventScroll: true });
+      (returnFocus ?? this.$refs.burger).focus({ preventScroll: true });
     });
   },
 

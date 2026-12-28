@@ -16,7 +16,7 @@ const secondary = site.navigation.find(
 );
 const groups: readonly {
   label: string;
-  items: readonly { label: string }[];
+  items: readonly { label: string; path: string }[];
 }[] = site.navigationGroups;
 const group = groups[0];
 
@@ -65,6 +65,24 @@ test("desktop menus open on keyboard focus and Escape returns focus", async ({
   await expect(firstItem).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+});
+
+test("choosing a same-page link closes the desktop dropdown", async ({
+  page,
+}) => {
+  const item = group?.items.find(({ path }) => /^\/(?!\/).*#./.test(path));
+  if (!item) return test.skip(true, "No local section link is configured");
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${base}${item.path.split("#")[0]}`);
+  const trigger = page.getByRole("button", { name: group.label });
+  await trigger.hover();
+  await page
+    .locator(".nav-dropdown")
+    .getByRole("link", { name: item.label, exact: true })
+    .click();
+  await expect(page).toHaveURL(new URL(`${base}${item.path}`, page.url()).href);
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
 });
 
@@ -124,6 +142,9 @@ test("mobile menu traps focus, closes on Escape and restores focus", async ({
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   const nav = page.getByRole("navigation", { name: "Mobile navigation" });
   await expect(nav.locator("a:visible").first()).toBeFocused();
+  const home = nav.locator(`:scope > ul > li > a[href="${base}/"]`);
+  if (await home.count())
+    await expect(home).toHaveCSS("text-decoration-line", "underline");
   const lastLink = nav.locator("a:visible").last();
   await lastLink.focus();
   await page.keyboard.press("Tab");
@@ -200,13 +221,14 @@ test("mobile links opened separately restore menu focus and scroll", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${base}/`);
-  await page.evaluate(() => {
+  const contentTop = await page.evaluate(() => {
     const main = document.querySelector("main");
     const list = document.querySelector("#menu-mobile nav > ul");
     if (!main || !list) throw new Error("Site navigation is missing");
     const spacer = document.createElement("div");
     spacer.style.height = "2000px";
     main.append(spacer);
+    const top = main.offsetTop;
     window.scrollTo({ top: 800, behavior: "instant" });
     const item = document.createElement("li");
     const link = document.createElement("a");
@@ -217,20 +239,25 @@ test("mobile links opened separately restore menu focus and scroll", async ({
     });
     item.append(link);
     list.append(item);
+    return top;
   });
   await expect(page.locator(".site-header")).toHaveClass(/nav-compact/);
-  await page.evaluate(() => window.scrollTo({ top: 800, behavior: "instant" }));
+  expect(
+    await page.evaluate(() => document.querySelector("main")?.offsetTop),
+  ).toBe(contentTop);
   const scrollY = await page.evaluate(() => window.scrollY);
-  expect(scrollY).toBeGreaterThan(0);
+  expect(scrollY).toBe(800);
   const toggle = page.getByRole("button", { name: "Open menu" });
+  const nav = page.getByRole("navigation", { name: "Mobile navigation" });
   const openMenu = async () => {
     const box = await toggle.boundingBox();
     if (!box) throw new Error("The mobile menu button is missing");
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(nav.locator("a:visible").first()).toBeFocused();
+    // Back remembers the document position at the moment we follow a link.
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
   };
   await openMenu();
-  const nav = page.getByRole("navigation", { name: "Mobile navigation" });
-  await expect(nav.locator("a:visible").first()).toBeFocused();
   const link = nav.getByRole("link", { name: "Open target in a new tab" });
   await link.focus();
   await link.dispatchEvent("click", { ctrlKey: true });
@@ -239,16 +266,16 @@ test("mobile links opened separately restore menu focus and scroll", async ({
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollY);
 
   await openMenu();
-  await expect(nav.locator("a:visible").first()).toBeFocused();
-  await link.evaluate((node) => node.setAttribute("target", "_blank"));
+  const home = page.locator("header .site-name");
+  await home.evaluate((node) => node.setAttribute("target", "_blank"));
   const popup = page.waitForEvent("popup");
-  await link.click();
+  await home.press("Enter");
   await (await popup).close();
+  await expect(nav).toBeHidden();
   await expect(toggle).toBeFocused();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollY);
 
   await openMenu();
-  await link.evaluate((node) => node.removeAttribute("target"));
   const middlePopup = page.context().waitForEvent("page");
   await link.click({ button: "middle" });
   await (await middlePopup).close();

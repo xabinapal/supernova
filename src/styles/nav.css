@@ -1,12 +1,19 @@
 .site-header {
+  --expanded-height: 4.5rem;
+  --compact-height: 3.75rem;
   position: sticky;
   top: 0;
   z-index: 20;
   background: var(--background);
   border-bottom: 1px solid var(--border);
+  transition: margin-bottom 200ms;
+}
+.site-header.nav-compact {
+  /* Keep the page in place when Back restores a scrolled document. */
+  margin-bottom: calc(var(--expanded-height) - var(--compact-height));
 }
 .header-inner {
-  min-height: 4.5rem;
+  min-height: var(--expanded-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -14,7 +21,7 @@
   transition: min-height 200ms;
 }
 .nav-compact .header-inner {
-  min-height: 3.75rem;
+  min-height: var(--compact-height);
 }
 .site-name {
   font-family: var(--font-heading-family);
@@ -55,7 +62,8 @@
   text-decoration: none;
 }
 .desktop-nav a:hover,
-.desktop-nav a[aria-current="page"] {
+.desktop-nav a[aria-current="page"],
+.nav-sheet a[aria-current="page"] {
   text-decoration: underline;
   text-underline-offset: 0.35em;
 }
@@ -93,6 +101,11 @@
   top: 1rem;
 }
 @media (max-width: 63.999rem) {
+  html:has(.nav-sheet.is-open) {
+    overflow-y: hidden;
+    /* Focusing a sticky header link must not scroll the page underneath. */
+    scroll-padding-top: 0;
+  }
   .desktop-nav {
     display: none;
   }
@@ -114,6 +127,9 @@
     display: block;
     padding: 1rem;
     border-bottom: 1px solid var(--border);
+  }
+  .nav-sheet a[aria-current="page"] {
+    color: var(--primary);
   }
   .nav-sheet summary {
     cursor: pointer;
