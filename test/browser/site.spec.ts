@@ -35,6 +35,12 @@ test("Cloudflare serves static pages and headers", async ({
   for (const file of ["sitemap.xml", "llms.txt", ...markdown]) {
     const response = await request.get(`/${file}`, { maxRedirects: 0 });
     expect(response.status(), file).toBe(200);
+    if (file !== "sitemap.xml") {
+      const type = file.endsWith(".md") ? "text/markdown" : "text/plain";
+      expect(response.headers()["content-type"], file).toBe(
+        `${type}; charset=utf-8`,
+      );
+    }
   }
   const missing = await request.get("/missing-page/");
   expect(missing.status()).toBe(404);

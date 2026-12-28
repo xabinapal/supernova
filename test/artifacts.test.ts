@@ -260,8 +260,17 @@ test("internal links, assets, and fragments resolve within the build", () => {
   }
 });
 
-test("site-wide noindex only sets the Cloudflare response header", async () => {
+test("Cloudflare headers declare UTF-8 and respect site-wide noindex", async () => {
   const headers = await readFile(join(dist, "_headers"), "utf8");
+  // Local Wrangler supplies a charset even when deployed assets lack one.
+  assert.match(
+    headers,
+    /^\/\*\.md\s+Content-Type: text\/markdown; charset=utf-8$/im,
+  );
+  assert.match(
+    headers,
+    /^\/\*\.txt\s+Content-Type: text\/plain; charset=utf-8$/im,
+  );
   assert.equal(
     /^ *X-Robots-Tag: noindex$/im.test(headers),
     env.SITE_NOINDEX === "true",
