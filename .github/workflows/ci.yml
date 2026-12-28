@@ -35,6 +35,15 @@ jobs:
         run: make bootstrap
       - name: install chromium
         run: npx playwright install --with-deps --only-shell chromium
+      - name: load public site settings
+        env:
+          SETTINGS: ${{ toJSON(vars) }}
+        run: |
+          jq -r '
+            to_entries[] | select(.key | startswith("PUBLIC_"))
+            | if (.value | test("[\r\n]")) then error("Expected a single line for \(.key)")
+              else "\(.key)=\(.value)" end
+          ' <<< "$SETTINGS" >> "$GITHUB_ENV"
       - name: run release gates
         run: make release-gates
       - name: check project paths

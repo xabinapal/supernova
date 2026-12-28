@@ -10,7 +10,6 @@ const env = {
   ...process.env,
   ASTRO_OUTPUT_DIR: output,
   ARTIFACT_DIR: output,
-  SITE_NOINDEX: "false",
   PUBLIC_ENABLE_CONSENT: "true",
   RUN_INTEGRATION_TESTS: "true",
   PUBLIC_GA_MEASUREMENT_ID: "G-TEST12345",

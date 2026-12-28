@@ -42,13 +42,20 @@ jobs:
       - name: configure github pages
         id: pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - name: load public site settings
+        env:
+          SETTINGS: ${{ toJSON(vars) }}
+        run: |
+          jq -r '
+            to_entries[] | select(.key | startswith("PUBLIC_"))
+            | if (.value | test("[\r\n]")) then error("Expected a single line for \(.key)")
+              else "\(.key)=\(.value)" end
+          ' <<< "$SETTINGS" >> "$GITHUB_ENV"
       - name: run complete release gates
         run: make release-gates
         env:
           ASTRO_SITE_ORIGIN: ${{ steps.pages.outputs.origin }}
           ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-          PUBLIC_ENABLE_CONSENT: ${{ vars.PUBLIC_ENABLE_CONSENT }}
-          PUBLIC_GA_MEASUREMENT_ID: ${{ vars.PUBLIC_GA_MEASUREMENT_ID }}
       - name: upload website
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
