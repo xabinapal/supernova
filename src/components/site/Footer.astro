@@ -1,0 +1,19 @@
+---
+import { site } from "../../lib/site";
+import { withBase } from "../../lib/urls";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+---
+
+<footer class="site-footer">
+  <div class="container-content footer-inner">
+    <p>© {new Date().getFullYear()} {site.name}</p>
+    <nav aria-label="Footer navigation">
+      {site.navigation.map((item) => (
+        <a href={withBase(item.path, base)}>{item.label}</a>
+      ))}
+      <button type="button" data-cookie-preferences hidden>
+        Cookie preferences
+      </button>
+    </nav>
+  </div>
+</footer>

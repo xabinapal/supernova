@@ -5,17 +5,30 @@
     "includes": [
       "**",
       "!!.astro",
+      "!!.tmp",
+      "!!playwright-report",
       "!!dist",
       "!!node_modules",
       "!!test-results",
       "!**/*.html",
       "!**/*.md",
-      "!**/*.astro"
+      "!**/*.svg"
     ]
   },
   "formatter": {
     "indentStyle": "space",
     "indentWidth": 2
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "html": {
+    "experimentalFullSupportEnabled": true,
+    "formatter": {
+      "enabled": true
+    }
   },
   "linter": {
     "rules": {

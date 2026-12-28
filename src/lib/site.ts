@@ -1,5 +1,31 @@
-export const siteTitle = "Website";
+import { documentationPath } from "../data/documentation.ts";
+
+export const site = {
+  name: "Website",
+  shortName: "Website",
+  description: "A starter website built with Astro.",
+  language: "en",
+  locale: "en_US",
+  themeColor: "#344054",
+  navigation: [
+    { label: "Home", path: "/" },
+    { label: "Features", path: "/features/" },
+    ...(documentationPath
+      ? [{ label: "Documentation", path: documentationPath }]
+      : []),
+  ],
+  navigationGroups: [
+    {
+      id: "explore",
+      label: "Explore",
+      items: [
+        { label: "Resources", path: "/features/#resources" },
+        { label: "Questions", path: "/features/#faq" },
+      ],
+    },
+  ],
+} as const;
 
 export function fullPageTitle(title?: string) {
-  return title ? `${title} | ${siteTitle}` : siteTitle;
+  return title ? `${title} | ${site.name}` : site.name;
 }

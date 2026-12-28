@@ -1,5 +1,6 @@
 {
-  "name": "supernova",
+  "name": "astro-website-starter",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
   "packageManager": "npm@12.2.3",
@@ -12,22 +13,40 @@
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check",
-    "lint": "biome lint .",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "test": "node --test test/site.test.mjs",
-    "test:browser": "playwright test"
+    "lint": "biome lint .",
+    "test": "node --test test/*.test.ts",
+    "test:browser": "playwright test",
+    "test:artifacts": "node --test test/artifacts.test.ts"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.4",
-    "astro": "7.4.13"
+    "@lucide/astro": "1.89.0",
+    "alpinejs": "3.17.6",
+    "astro": "7.4.13",
+    "vanilla-cookieconsent": "3.3.1"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
+    "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.6.9",
     "@playwright/test": "1.65.1",
+    "@tailwindcss/vite": "4.3.3",
+    "@types/alpinejs": "3.17.0",
     "@types/node": "26.6.10",
+    "astro-llms-txt": "1.0.1",
+    "fast-xml-parser": "5.12.1",
     "parse5": "8.1.1",
+    "sharp": "0.35.6",
+    "tailwindcss": "4.3.3",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "7.0.0",
+      "css-what": "8.1.0",
+      "domutils": "4.1.2"
+    }
   }
 }

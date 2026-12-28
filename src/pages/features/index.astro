@@ -1,0 +1,60 @@
+---
+import Site from "../../layouts/Site.astro";
+import Breadcrumbs from "../../components/site/Breadcrumbs.astro";
+import PageIntro from "../../components/site/PageIntro.astro";
+import FaqSection from "../../components/site/FaqSection.astro";
+import PageHero from "../../components/site/PageHero.astro";
+import LinkedItemList from "../../components/site/LinkedItemList.astro";
+import RelatedPages from "../../components/site/RelatedPages.astro";
+import { breadcrumbLd, faqLd } from "../../lib/seo";
+import { socialImage } from "../../lib/social-image";
+import { exampleFaqs as faqs } from "../../data/examples";
+import exampleImage from "../../assets/example.webp";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const crumbs = [
+  { name: "Home", path: "/" },
+  { name: "Features", path: "/features/" },
+];
+---
+
+<Site
+  type="article"
+  image={{ ...socialImage, alt: "Starter website logo" }}
+  path="/features/"
+  title="Features"
+  description="Explore the reusable components in this Astro starter."
+  structuredData={[
+    breadcrumbLd(crumbs, Astro.site?.origin ?? Astro.url.origin, base),
+    faqLd(faqs),
+  ]}
+>
+  <Breadcrumbs items={crumbs} />
+  <PageHero title="Starter features" />
+  <PageIntro
+    heading="A reusable foundation"
+    paragraphs={[
+      "This example page shows responsive images and shared content components.",
+      "Replace the placeholder copy and graphics with your own project content.",
+    ]}
+    photo={exampleImage}
+    photoAlt="Placeholder artwork for the starter"
+  />
+  <section id="resources" class="container-content section-y">
+    <LinkedItemList
+      heading="Explore the starter"
+      items={[
+        {
+          text: "Read the Astro documentation",
+          href: "https://docs.astro.build/",
+        },
+      ]}
+    />
+  </section>
+  <FaqSection faqs={faqs} />
+  <RelatedPages
+    heading="Next steps"
+    related={[
+      { path: "/", name: "Home", excerpt: "Return to the starter homepage." },
+    ]}
+  />
+</Site>

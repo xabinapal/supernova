@@ -1,0 +1,384 @@
+---
+import { Menu } from "@lucide/astro";
+import { site } from "../../lib/site";
+import { withBase } from "../../lib/urls";
+import { documentationPath } from "../../data/documentation";
+import SiteSearch from "./SiteSearch.astro";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const current =
+  Astro.url.pathname.replace(/(?:index)?\.html$/, "").replace(/\/+$/, "") ||
+  "/";
+const href = (path: string) => withBase(path, base);
+const isCurrent = (path: string) =>
+  current === (href(path).replace(/\/+$/, "") || "/");
+---
+
+<header
+  class="site-header"
+  x-on:resize.window="closeOnDesktopResize()"
+  x-bind:class="{ 'menu-open': sheet }"
+>
+  <div class="container-content header-inner">
+    <a
+      x-ref="home"
+      class="site-name"
+      href={href("/")}
+      aria-label={`${site.name} home`}
+      >{site.name}</a
+    >
+    <nav
+      class="desktop-nav"
+      aria-label="Main navigation"
+      x-data="siteNav"
+      x-on:keydown.escape.window="dismiss()"
+    >
+      {site.navigation.map((item) => (
+        <a
+          href={href(item.path)}
+          aria-current={isCurrent(item.path) ? "page" : undefined}
+        >
+          {item.label}
+        </a>
+      ))}
+      {site.navigationGroups.map((group) => (
+        <div
+          class="nav-item"
+          data-menu={group.id}
+          x-on:pointerenter="if ($event.pointerType === 'mouse') enter($el)"
+          x-on:focusin="if ($event.target.matches(':focus-visible')) enter($el, true)"
+          x-on:pointerleave.debounce.300ms="release($el)"
+          x-on:focusout.debounce.300ms="release($el)"
+        >
+          <button
+            type="button"
+            class="nav-trigger"
+            aria-controls={`menu-${group.id}`}
+            x-on:click={`toggle('${group.id}')`}
+            x-bind:aria-expanded={`open === '${group.id}'`}
+            aria-expanded="false"
+          >
+            {group.label}
+          </button>
+          <div
+            class="nav-dropdown"
+            id={`menu-${group.id}`}
+            x-cloak
+            x-show={`open === '${group.id}'`}
+          >
+            <ul>
+              {group.items.map((item) => (
+                <li>
+                  <a
+                    href={href(item.path)}
+                    aria-current={isCurrent(item.path) ? "page" : undefined}
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ))}
+    </nav>
+    {documentationPath && <SiteSearch />}
+    <slot name="header-extra" />
+    <button
+      x-ref="burger"
+      type="button"
+      class="menu-toggle"
+      x-on:click="toggleSheet()"
+      x-bind:aria-label="sheet ? 'Close menu' : 'Open menu'"
+      aria-label="Open menu"
+      aria-expanded="false"
+      x-bind:aria-expanded="sheet"
+      aria-controls="menu-mobile"
+    >
+      <Menu size={22} aria-hidden="true" />
+    </button>
+  </div>
+</header>
+<div
+  id="menu-mobile"
+  x-ref="sheet"
+  class="nav-sheet"
+  x-bind:class="{ 'is-open': sheet }"
+  x-on:click="closeForLink($event)"
+  x-on:auxclick="if ($event.button === 1) setTimeout(() => closeForLink($event), 0)"
+  tabindex="-1"
+  inert
+  x-bind:inert="!sheet"
+>
+  <nav aria-label="Mobile navigation" class="container-content">
+    <ul>
+      {site.navigationGroups.map((group) => (
+        <li>
+          <details
+            open={group.items.some((item) => isCurrent(item.path)) || undefined}
+          >
+            <summary>{group.label}</summary>
+            <ul>
+              {group.items.map((item) => (
+                <li>
+                  <a
+                    href={href(item.path)}
+                    aria-current={isCurrent(item.path) ? "page" : undefined}
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </li>
+      ))}{site.navigation.map((item) => (
+        <li>
+          <a
+            href={href(item.path)}
+            aria-current={isCurrent(item.path) ? "page" : undefined}
+          >
+            {item.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+</div>
+<noscript>
+  <nav
+    aria-label="Site navigation without JavaScript"
+    class="container-content no-js-nav"
+  >
+    <ul>
+      {site.navigation.map((item) => (
+        <li>
+          <a href={href(item.path)}>{item.label}</a>
+        </li>
+      ))}{site.navigationGroups.map((group) => (
+        <li>
+          {group.label}
+          <ul>
+            {group.items.map((item) => (
+              <li>
+                <a href={href(item.path)}>{item.label}</a>
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  </nav>
+</noscript>
+
+<script>
+import Alpine from "alpinejs";
+
+Alpine.data("mobileNav", () => ({
+  sheet: false,
+  pageScrollY: 0,
+
+  init() {
+    this.syncBackgroundInert(this.sheet);
+    this.$watch("sheet", (isOpen: boolean) => this.syncBackgroundInert(isOpen));
+  },
+
+  syncBackgroundInert(isOpen: boolean) {
+    document
+      .querySelectorAll<HTMLElement>(
+        "#site-shell > :is(main, footer, .skip-link, .page), #site-shell [data-site-shell-background], .sl-skip-link, [data-cookie-consent]",
+      )
+      .forEach((element) => {
+        element.inert = isOpen;
+      });
+  },
+
+  toggleSheet() {
+    if (this.sheet) {
+      this.closeSheet();
+      return;
+    }
+
+    this.pageScrollY = window.scrollY;
+    this.sheet = true;
+    this.$nextTick(() => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      const firstLink = [
+        ...this.$refs.sheet.querySelectorAll<HTMLElement>("nav a[href]"),
+      ].find(
+        (element) =>
+          !element.closest("details:not([open])") &&
+          element.getClientRects().length > 0,
+      );
+      if (firstLink) {
+        firstLink.focus({ preventScroll: true });
+      } else {
+        this.$refs.sheet.focus();
+      }
+    });
+  },
+
+  closeForLink(event: MouseEvent) {
+    const link = (event.target as Element).closest("a");
+    if (!link) return;
+    const sameTabNavigation =
+      !event.defaultPrevented &&
+      event.button === 0 &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      (!link.target || link.target.toLowerCase() === "_self") &&
+      !link.hasAttribute("download");
+    const samePageFragment =
+      sameTabNavigation &&
+      link.hash &&
+      link.origin === location.origin &&
+      link.pathname === location.pathname &&
+      link.search === location.search;
+    this.closeSheet(samePageFragment ? null : undefined, !sameTabNavigation);
+  },
+
+  closeSheet(returnFocus?: HTMLElement | null, restoreScroll = true) {
+    if (!this.sheet) return;
+
+    this.sheet = false;
+    this.$nextTick(() => {
+      const target =
+        returnFocus === null ? null : (returnFocus ?? this.$refs.burger);
+      if (restoreScroll)
+        window.scrollTo({ top: this.pageScrollY, behavior: "instant" });
+      target?.focus({ preventScroll: true });
+    });
+  },
+
+  closeOnDesktopResize() {
+    if (!this.sheet || !window.matchMedia("(min-width: 64rem)").matches) {
+      return;
+    }
+
+    this.closeSheet(this.$refs.home);
+  },
+
+  trapFocus(event: KeyboardEvent) {
+    if (!this.sheet) return;
+
+    const focusable = [
+      ...this.$el.querySelectorAll<HTMLElement>(
+        "a[href], button:not([disabled]), summary, [tabindex]",
+      ),
+    ].filter(
+      (element) =>
+        !element.closest("[inert]") &&
+        (!element.closest("details:not([open])") ||
+          element ===
+            element.closest("details:not([open])")?.querySelector("summary")) &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility !== "hidden" &&
+        element.tabIndex >= 0,
+    );
+    if (!focusable.length) {
+      event.preventDefault();
+      this.$refs.sheet.focus();
+      return;
+    }
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || active === this.$refs.sheet)) {
+      event.preventDefault();
+      last.focus();
+    } else if (
+      !event.shiftKey &&
+      (active === last || active === this.$refs.sheet)
+    ) {
+      event.preventDefault();
+      first.focus();
+    }
+  },
+}));
+
+// Native anchor and focus clearance follows the real header height.
+const header = document.querySelector("header");
+if (header) {
+  const syncCompact = () => {
+    // Keep navigation and the fixed-body consent dialog from resetting it.
+    if (
+      header.classList.contains("menu-open") ||
+      document.body.classList.contains("preferences-open")
+    )
+      return;
+    // Separate thresholds avoid toggling as the shrinking header reflows.
+    if (window.scrollY > 96) header.classList.add("nav-compact");
+    else if (window.scrollY < 16) header.classList.remove("nav-compact");
+  };
+  syncCompact();
+  window.addEventListener("scroll", syncCompact, { passive: true });
+
+  const syncHeaderHeight = () => {
+    document.documentElement.style.setProperty(
+      "--header-h",
+      `${header.offsetHeight}px`,
+    );
+  };
+  syncHeaderHeight();
+  new ResizeObserver(syncHeaderHeight).observe(header);
+}
+
+// Desktop dropdowns. One piece of state — which menu is open — so two panels
+// can never show at once; the markup only reports what happens to each item.
+Alpine.data("siteNav", () => ({
+  /** `data-menu` of the open dropdown; null when all are closed. */
+  open: null as string | null,
+
+  /** Pending switch between open menus (see `enter`). */
+  switchTimer: 0,
+
+  toggle(menu: string) {
+    this.open = this.open === menu ? null : menu;
+  },
+
+  /** Keyboard focus opens immediately so the next Tab enters this panel.
+   * Pointer switching waits 150ms for intent: crossing another trigger
+   * on the way to an open panel must not steal it. */
+  enter(item: HTMLElement, immediate = false) {
+    const menu = item.dataset.menu ?? null;
+    window.clearTimeout(this.switchTimer);
+    if (immediate || this.open === null || this.open === menu) {
+      this.open = menu;
+      return;
+    }
+    this.switchTimer = window.setTimeout(() => {
+      if (item.matches(":hover, :has(:focus-visible)")) {
+        this.open = item.dataset.menu ?? null;
+      }
+    }, 150);
+  },
+
+  /** The pointer or focus left a dropdown and the grace has passed (the
+   * `.debounce.300ms` modifiers in the markup): close it unless it is back in
+   * use — the pointer returned during the grace, or keyboard focus is inside.
+   * A mouse click also focuses the trigger without that being keyboard use,
+   * hence `:focus-visible` and not `:focus-within`. */
+  release(item: HTMLElement) {
+    const inUse = item.matches(":hover, :has(:focus-visible)");
+    if (this.open === item.dataset.menu && !inUse) this.open = null;
+  },
+
+  /** Escape anywhere on the page closes the open dropdown. Keyboard focus
+   * inside the closing panel would be dropped, so it moves to the trigger. */
+  dismiss() {
+    window.clearTimeout(this.switchTimer);
+    if (this.open === null) return;
+    const item = this.$el.querySelector<HTMLElement>(
+      `.nav-item[data-menu="${this.open}"]`,
+    );
+    if (item?.contains(document.activeElement)) {
+      item.querySelector<HTMLElement>(".nav-trigger")?.focus();
+    }
+    this.open = null;
+  },
+}));
+
+Alpine.start();
+</script>

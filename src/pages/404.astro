@@ -1,19 +1,28 @@
 ---
-import Site from '../layouts/Site.astro'
-
-const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+import Site from "../layouts/Site.astro";
+import Breadcrumbs from "../components/site/Breadcrumbs.astro";
+import { breadcrumbLd } from "../lib/seo";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const crumbs = [
+  { name: "Home", path: "/" },
+  { name: "Page not found", path: "/404.html" },
+];
 ---
 
 <Site
   path="/404.html"
   title="Page not found"
   description="The requested page could not be found."
-  noindex
+  structuredData={[
+    breadcrumbLd(crumbs, Astro.site?.origin ?? Astro.url.origin, base),
+  ]}
 >
-  <p class="eyebrow">Website</p>
-  <h1>Page not found.</h1>
-  <p>Check the address or find your way back using the link below.</p>
-  <nav aria-label="Site navigation">
-    <a href={`${base}/`}>Go to the home page</a>
-  </nav>
+  <Breadcrumbs items={crumbs} />
+  <section class="container-content section-y">
+    <h1 class="display-1">Page not found.</h1>
+    <p class="body-lg mt-6">
+      Check the address or find your way back using the link below.
+    </p>
+    <a class="btn-brand mt-8" href={`${base}/`}>Go to the home page</a>
+  </section>
 </Site>

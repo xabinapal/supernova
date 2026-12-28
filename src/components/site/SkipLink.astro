@@ -1,0 +1,24 @@
+---
+import { documentationPath } from "../../data/documentation";
+
+interface Props {
+  href?: string;
+  label?: string;
+  class?: string;
+}
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const isDocumentation =
+  documentationPath &&
+  Astro.url.pathname.startsWith(`${base}${documentationPath}`);
+const {
+  href = isDocumentation ? "#_top" : "#content",
+  label = "Skip to content",
+  class: className,
+} = Astro.props;
+---
+
+<a
+  class:list={["skip-link", href === "#_top" && "sl-skip-link", className]}
+  href={href}
+  >{label}</a
+>

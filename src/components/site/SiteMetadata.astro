@@ -1,0 +1,29 @@
+---
+import favicon from "../../assets/app-icon.svg?url";
+import appleTouchIcon from "../../assets/apple-touch-icon.png?url";
+import consentStyles from "../../styles/consent.css?url";
+import { serializeJsonLd, siteGraph } from "../../lib/seo";
+import { noindexBuild } from "../../lib/indexing";
+
+interface Props {
+  structuredData?: object[];
+}
+const { structuredData = [] } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const jsonLd = [
+  siteGraph(Astro.site?.origin ?? Astro.url.origin, base),
+  ...structuredData,
+].map(serializeJsonLd);
+---
+
+<style is:inline>
+@layer theme, base, starlight, components, utilities;
+</style>
+<link rel="icon" href={favicon} type="image/svg+xml">
+<link rel="apple-touch-icon" href={appleTouchIcon}>
+<link rel="manifest" href={`${base}/manifest.webmanifest`}>
+{import.meta.env.PUBLIC_ENABLE_CONSENT === "true" && (
+  <link rel="stylesheet" href={consentStyles} />
+)}
+{!noindexBuild && <link rel="sitemap" href={`${base}/sitemap.xml`} />}
+{jsonLd.map((json) => <script type="application/ld+json" set:html={json} />)}

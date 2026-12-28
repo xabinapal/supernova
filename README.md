@@ -1,63 +1,80 @@
-# Supernova
+# Astro website starter
 
-A reusable starting point for a static Astro website.
+A reusable static website built with Astro. When Starlight is installed, the
+starter also provides documentation at `/docs/`. Replace the sample content and
+assets when adapting it for a project.
 
-## Development
+## Get started
 
-Install the Node.js and npm versions pinned in `mise.toml`:
-
-```sh
-mise install
-mise exec -- npm ci
-mise exec -- npm run dev
-```
-
-You can also use `make help` for repository shortcuts (`make dev`, `make fmt`,
-`make fmt-check`, `make lint`, `make security`, `make test`, `make test-browser`,
-`make build`, `make preview`, `make ci`).
-
-To run browser checks locally:
+Use Node.js 26.13.1 or later in the Node 26 line, npm 12.2.3 or later in the
+npm 12 line, and Make. If you use mise, `mise install` installs the versions in
+[mise.toml](mise.toml); prefix the commands below with `mise exec --`.
 
 ```sh
-mise exec -- npm exec -- playwright install --only-shell chromium
-mise exec -- npm run test:browser
+make dev
 ```
 
-## Structure
+This installs dependencies when needed and starts the site at
+`http://localhost:4321`.
 
-- `src/pages/` — Astro routes (`index.astro`, `404.astro`)
-- `src/layouts/` — shared page layouts (`Site.astro`)
-- `src/lib/` — shared site helpers (`site.ts`)
-- `src/styles/` — stylesheets (`global.css`)
-- `test/` — static artifact (`site.test.mjs`) and Playwright (`http.spec.mjs`) checks
+## Customize
 
-## Using the template
+- Set the site name, description, language, and navigation in `src/lib/site.ts`.
+- Edit website pages in `src/pages/`. When Starlight is installed, edit
+  documentation in `src/content/docs/docs/`.
+- Reuse the components in `src/components/site/` and layouts in `src/layouts/`.
+- Replace images and icons in `src/assets/`, including `og-image.png`, and
+  adjust the styles in `src/styles/`. Import images before passing them to
+  shared components.
 
-1. Set a project-specific package name and refresh the lockfile:
+## Configuration
 
-   ```sh
-   npm pkg set name=your-project-name
-   npm install --package-lock-only
-   ```
+Copy `.env.example` to `.env` for optional settings. Analytics is disabled by
+default. To enable it, set `PUBLIC_ENABLE_CONSENT=true` and
+`PUBLIC_GA_MEASUREMENT_ID`, then update the consent inventory in
+`src/data/cookies.ts` and your site's privacy information. `PUBLIC_*` values
+are included in the generated site and must not contain secrets.
 
-2. Replace the placeholder layout, pages, and styles in `src/`, and update
-   `test/site.test.mjs` and `test/http.spec.mjs` as routes change.
-3. For local builds, `ASTRO_SITE_ORIGIN` defaults to `https://example.com` and
-   `ASTRO_BASE_PATH` defaults to `/`. You can test a project subpath locally:
+Production builds generate `/sitemap.xml` and `/llms.txt`, with Markdown
+alternatives for indexable pages such as `/features.md`. Add
+`data-llms-ignore` to an element to exclude it from the Markdown. Run
+`make build` and `make preview` to view these files locally; the development
+server does not generate them.
 
-   ```sh
-   ASTRO_SITE_ORIGIN=https://example.com ASTRO_BASE_PATH=/project make test
-   ```
+Set `SITE_NOINDEX=true` for a review build to mark pages noindex and omit the
+sitemap and LLM files. This does not restrict access to the site. To exclude
+individual pages, add their paths to `noindexPaths` in `src/lib/indexing.ts`.
 
-## Deployment
+For builds outside the deployment workflow, export `ASTRO_SITE_ORIGIN` and
+`ASTRO_BASE_PATH` to set the public URL and path. They default to
+`https://example.com` and `/`.
 
-Pull requests run formatting, linting, Astro typechecking, dependency security,
-static artifact verification, and Playwright browser checks. Pushes to `main`
-(and manual workflow dispatches) automatically build with the GitHub Pages
-origin and base path and deploy `dist/` to GitHub Pages.
+## Build and check
 
-In repository **Settings → Pages**, set the publishing source to **GitHub
-Actions**.
+```sh
+make build          # Build the site in dist/
+make preview        # Preview the existing build
+make test           # Check the built site
+make release-gates  # Run all checks, including browser tests
+```
+
+Browser checks require Chromium: `npx playwright install --only-shell chromium`.
+On Linux, Playwright may also need system dependencies (`--with-deps`). Run
+`make help` to see all available commands.
+
+## Deploy
+
+In the repository's **Settings → Pages**, select **GitHub Actions** as the
+publishing source. Pushes to `main` run the release gates and deploy the checked
+build. The workflow obtains the site origin and base path from GitHub Pages;
+configure the `PUBLIC_*` repository variables if enabling analytics. Pull
+requests targeting `main` run CI checks.
+
+## Maintenance
+
+The temporary SVGO overrides in `package.json` address vulnerable selector
+dependencies. Review the [upstream update](https://github.com/svg/svgo/pull/2357)
+before removing them, and rerun the audit and SVG, artifact, and browser checks.
 
 ## License
 
