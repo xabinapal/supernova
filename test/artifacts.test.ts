@@ -322,6 +322,9 @@ test("robots and sitemap list the public pages", async () => {
 });
 
 test("LLM index and Markdown alternatives cover indexable pages", async () => {
+  const utf8 = new TextDecoder("utf-8", { fatal: true });
+  const readText = async (file: string) =>
+    utf8.decode(await readFile(join(dist, file)));
   const indexPath = `${base}/llms.txt`;
   const expected = new Set<string>();
 
@@ -358,15 +361,15 @@ test("LLM index and Markdown alternatives cover indexable pages", async () => {
       [indexPath],
     );
     assert.ok(paths.has(markdownPath), markdownPath);
-    const markdown = await readFile(
-      join(dist, decodeURIComponent(markdownPath.slice(base.length + 1))),
-      "utf8",
+    const markdown = await readText(
+      decodeURIComponent(markdownPath.slice(base.length + 1)),
     );
+    assert.match(markdown, /^---\n/, markdownPath);
     assert.match(markdown, /^# .+/m, markdownPath);
     expected.add(`${origin}${markdownPath}`);
   }
 
-  const index = await readFile(join(dist, "llms.txt"), "utf8");
+  const index = await readText("llms.txt");
   assert.match(index, /^# .+/);
   assert.match(index, /^> .+/m);
   const links = [...index.matchAll(/^- \[(?:[^\]\\]|\\.)+\]\(([^)]+)\)/gm)].map(
