@@ -10,12 +10,23 @@ const base =
     /\/$/,
     "",
   );
+const useCloudflare = !base && !process.env.ASTRO_OUTPUT_DIR;
 
 export default defineConfig({
   testDir: "./test/browser",
   use: { baseURL, trace: "retain-on-failure" },
   webServer: {
-    command: `npm run preview -- --host 127.0.0.1 --port ${port} --ignore-lock`,
+    command: useCloudflare
+      ? `npm exec -- wrangler dev --local --ip 127.0.0.1 --port ${port} --inspector-port 0 --persist-to .tmp/wrangler --log-level warn --show-interactive-dev-session=false`
+      : `npm run preview -- --host 127.0.0.1 --port ${port} --ignore-lock`,
+    env: useCloudflare
+      ? {
+          WRANGLER_SEND_METRICS: "false",
+          WRANGLER_WRITE_LOGS: "false",
+          CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: "false",
+          CLOUDFLARE_INCLUDE_PROCESS_ENV: "false",
+        }
+      : undefined,
     url: `${baseURL}${base}/`,
     reuseExistingServer: false,
   },

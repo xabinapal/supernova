@@ -17,7 +17,8 @@ more specific `AGENTS.md` files only within their subtree.
   `src/components/site/` and `src/layouts/` contain shared components;
   `src/data/` contains example content; `src/lib/` contains shared helpers and
   build configuration, with browser code under `src/lib/browser/`.
-  `src/assets/` contains image assets, and `src/styles/` contains styling.
+  `src/assets/` contains image assets, `src/styles/` contains styling, and
+  `public/_headers` configures Cloudflare asset response headers.
   `test/` contains TypeScript checks and their integration runner. Hosting
   constraints and dependency overrides are documented in `README.md`.
 - Use Node.js 26.13.1+ in the Node 26 line and npm 12.2.3+ in the npm 12 line. `make dev` installs locked
@@ -27,10 +28,12 @@ more specific `AGENTS.md` files only within their subtree.
   `make release-gates` for the full site release gate, including browser checks.
   Install Chromium with `npx playwright install --only-shell chromium` first.
   Integration checks use non-delivering fixtures and a temporary build.
-- `dist/`, `.astro/`, and `node_modules/` are generated; do not commit them.
+- `dist/`, `.astro/`, `.wrangler/`, and `node_modules/` are generated; do not
+  commit them.
   `.tmp/` contains temporary test output; do not commit it. Keep npm's lockfile
   synchronized using npm when dependencies change.
-- Pushes to `main` deploy the checked build to GitHub Pages; see `README.md`.
+- GitHub Actions runs the release checks before deploying to Cloudflare or
+  creating a preview; see `README.md`.
 
 ## Working discipline
 

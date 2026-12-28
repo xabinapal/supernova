@@ -2,24 +2,51 @@ name: ci
 
 on:
   pull_request:
+  push:
     branches:
       - main
+      - develop
+      - cloudflare
 
 permissions:
   contents: read
+  pull-requests: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CI: true
+  ASTRO_SITE_ORIGIN: ${{ vars.ASTRO_SITE_ORIGIN }}
+  ASTRO_BASE_PATH: ${{ vars.ASTRO_BASE_PATH }}
+  SITE_NOINDEX: ${{ github.ref != 'refs/heads/main' }}
+  PUBLIC_ENABLE_CONSENT: ${{ github.ref == 'refs/heads/main' && vars.PUBLIC_ENABLE_CONSENT || 'false' }}
+  PUBLIC_GA_MEASUREMENT_ID: ${{ github.ref == 'refs/heads/main' && vars.PUBLIC_GA_MEASUREMENT_ID || '' }}
+  DEPLOY_TO_CLOUDFLARE: >-
+    ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
+        (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
 
 jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: check deployment settings
+        id: deployment
+        if: env.DEPLOY_TO_CLOUDFLARE == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$ASTRO_SITE_ORIGIN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = 'pull_request' ]; then
+            echo '::notice::Skipping preview because deployment settings are unavailable.'
+          else
+            echo '::error::Set ASTRO_SITE_ORIGIN as a repository variable and CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN as secrets.'
+            exit 1
+          fi
       - name: check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,11 +62,43 @@ jobs:
         run: make bootstrap
       - name: install chromium
         run: npx playwright install --with-deps --only-shell chromium
-      - name: run release gates
-        run: make release-gates
       - name: check project paths
         run: ASTRO_SITE_ORIGIN=https://example.invalid ASTRO_BASE_PATH=/project make test test-browser test-integrations
       - name: check preview indexing
         run: |
           SITE_NOINDEX=true ASTRO_SITE_ORIGIN=https://example.invalid ASTRO_BASE_PATH=/ make test
           SITE_NOINDEX=true ASTRO_SITE_ORIGIN=https://example.invalid ASTRO_BASE_PATH=/project make test
+      - name: run release gates
+        run: make release-gates
+      - name: deploy production
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler deploy
+      - name: deploy preview
+        id: preview
+        if: steps.deployment.outputs.ready == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PREVIEW_NAME: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'develop' }}
+        run: |
+          output="$(npx wrangler preview --name "$PREVIEW_NAME" --json)"
+          printf '%s\n' "$output"
+          preview_url="$(printf '%s' "$output" | jq -er '.preview.urls[0]')"
+          base_path="${ASTRO_BASE_PATH#/}"
+          base_path="${base_path%/}"
+          if [ -n "$base_path" ]; then
+            preview_url="${preview_url%/}/$base_path/"
+          fi
+          echo "url=$preview_url" >> "$GITHUB_OUTPUT"
+          echo "Preview: $preview_url" >> "$GITHUB_STEP_SUMMARY"
+      - name: share preview on pull request
+        if: github.event_name == 'pull_request' && steps.preview.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ steps.preview.outputs.url }}
+        run: |
+          gh pr comment "$PR_NUMBER" --body "Preview: $PREVIEW_URL"

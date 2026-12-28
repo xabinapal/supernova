@@ -3,6 +3,37 @@ import { expect, localPages, test } from "./site-fixture";
 
 const base = (process.env.ASTRO_BASE_PATH || "").replace(/\/$/, "");
 
+test("Cloudflare serves static pages and headers", async ({
+  page,
+  request,
+}) => {
+  test.skip(
+    !!base || !!process.env.ASTRO_OUTPUT_DIR,
+    "The local Worker uses the root build in dist",
+  );
+  const home = await page.goto("/");
+  expect(home?.status()).toBe(200);
+  expect(home?.headers()["x-content-type-options"]).toBe("nosniff");
+  const asset = page
+    .locator('link[href^="/_astro/"], script[src^="/_astro/"]')
+    .first();
+  const assetPath = await asset.evaluate(
+    (node) => node.getAttribute("href") ?? node.getAttribute("src"),
+  );
+  if (!assetPath) throw new Error("A fingerprinted asset is missing");
+  const assetResponse = await request.get(assetPath);
+  expect(assetResponse.headers()["cache-control"]).toContain("immutable");
+  const route = localPages.find((path) => path !== "/" && path.endsWith("/"));
+  if (route) {
+    const alias = await request.get(route.slice(0, -1), { maxRedirects: 0 });
+    expect([301, 302, 307, 308]).toContain(alias.status());
+    expect(new URL(alias.headers().location, page.url()).pathname).toBe(route);
+  }
+  const missing = await request.get("/missing-page/");
+  expect(missing.status()).toBe(404);
+  expect(await missing.text()).toContain("noindex");
+});
+
 for (const width of [320, 1440]) {
   for (const route of [...new Set([...localPages, "/404.html"])]) {
     test(`${route} is accessible and reflows at ${width}px`, async ({

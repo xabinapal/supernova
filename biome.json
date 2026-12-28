@@ -5,6 +5,7 @@
     "includes": [
       "**",
       "!!.astro",
+      "!!.wrangler",
       "!!.tmp",
       "!!playwright-report",
       "!!dist",

@@ -45,9 +45,8 @@ Set `SITE_NOINDEX=true` for a review build to mark pages noindex and omit the
 sitemap and LLM files. This does not restrict access to the site. To exclude
 individual pages, add their paths to `noindexPaths` in `src/lib/indexing.ts`.
 
-For builds outside the deployment workflow, export `ASTRO_SITE_ORIGIN` and
-`ASTRO_BASE_PATH` to set the public URL and path. They default to
-`https://example.com` and `/`.
+Export `ASTRO_SITE_ORIGIN` and `ASTRO_BASE_PATH` to set the public URL and
+path. They default to `https://example.com` and `/` for local builds.
 
 ## Build and check
 
@@ -59,16 +58,37 @@ make release-gates  # Run all checks, including browser tests
 ```
 
 Browser checks require Chromium: `npx playwright install --only-shell chromium`.
-On Linux, Playwright may also need system dependencies (`--with-deps`). Run
-`make help` to see all available commands.
+On Linux, Playwright may also need system dependencies (`--with-deps`). Default
+builds are tested with the local Cloudflare Worker. Run `make help` to see all
+available commands.
 
 ## Deploy
 
-In the repository's **Settings → Pages**, select **GitHub Actions** as the
-publishing source. Pushes to `main` run the release gates and deploy the checked
-build. The workflow obtains the site origin and base path from GitHub Pages;
-configure the `PUBLIC_*` repository variables if enabling analytics. Pull
-requests targeting `main` run CI checks.
+Change the Worker name in `wrangler.jsonc`. In GitHub Actions settings, add:
+
+- The repository variable `ASTRO_SITE_ORIGIN`, set to the public site origin.
+  Add `ASTRO_BASE_PATH` and the `PUBLIC_*` variables if needed.
+- The secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Create a
+  scoped token using Cloudflare's **Edit Cloudflare Workers** template.
+
+For a custom domain, [add it to `routes` in `wrangler.jsonc`](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#set-up-a-custom-domain-in-your-wrangler-configuration-file).
+Setting `ASTRO_SITE_ORIGIN` alone does not attach the domain. Preview URLs use
+your Cloudflare account's `workers.dev` subdomain.
+
+GitHub Actions deploys the checked build to Cloudflare after all checks pass:
+`main` goes to production, and `develop` and same-repository pull requests get
+previews when deployment settings are available. Pull requests without those
+settings still run checks. Previews are marked noindex and have analytics
+disabled.
+
+Disable Cloudflare Workers Builds production and preview triggers if the
+repository is connected there; otherwise they can deploy without these checks.
+
+The site is served from `/` by default. For a subpath, set `ASTRO_BASE_PATH`
+and `assets.base_path` in `wrangler.jsonc` to the same prefix. Run
+`npx wrangler dev` after building to preview Cloudflare's asset routing and
+headers locally. GitHub Actions runs checks for pull requests and pushes to
+`main`, `develop`, and `cloudflare`.
 
 ## Maintenance
 
