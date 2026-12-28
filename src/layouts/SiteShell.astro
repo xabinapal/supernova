@@ -16,6 +16,8 @@ const { class: className, ...attributes } = Astro.props;
   x-bind:role="sheet ? 'dialog' : null"
   x-bind:aria-modal="sheet ? 'true' : null"
   x-bind:aria-label="sheet ? 'Menu' : null"
+  x-on:click="if (sheet) closeForLink($event)"
+  x-on:auxclick="if (sheet && $event.button === 1) setTimeout(() => closeForLink($event), 0)"
   x-on:keydown.tab="trapFocus($event)"
   x-on:keydown.escape.window="closeSheet()"
 >
