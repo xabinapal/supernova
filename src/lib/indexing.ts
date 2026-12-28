@@ -25,5 +25,3 @@ export function shouldNoindexBuild(value: string | undefined) {
   }
   return value === "true";
 }
-
-export const noindexBuild = shouldNoindexBuild(process.env.SITE_NOINDEX);

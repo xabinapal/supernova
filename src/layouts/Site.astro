@@ -4,7 +4,7 @@ import SkipLink from "../components/site/SkipLink.astro";
 import SiteMetadata from "../components/site/SiteMetadata.astro";
 import { fullPageTitle, site } from "../lib/site";
 import { socialImage } from "../lib/social-image";
-import { isNoindexPath, noindexBuild } from "../lib/indexing.ts";
+import { isNoindexPath } from "../lib/indexing.ts";
 import { withBase } from "../lib/urls";
 import "../styles/global.css";
 
@@ -38,7 +38,7 @@ const {
 } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 const resolvedPath = path ? withBase(path, base) : Astro.url.pathname;
-const noindex = noindexBuild || isNoindexPath(resolvedPath, base);
+const noindex = isNoindexPath(resolvedPath, base);
 const canonical = new URL(resolvedPath, Astro.site);
 const pageTitle = fullPageTitle(title);
 const imagePath =

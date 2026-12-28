@@ -8,6 +8,7 @@ import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { loadEnv } from "vite";
 import { documentationPath } from "../src/data/documentation.ts";
 import { site } from "../src/lib/site.ts";
+import { isNoindexPath } from "../src/lib/indexing.ts";
 
 type HtmlNode = {
   nodeName: string;
@@ -27,9 +28,10 @@ const origin = (process.env.ASTRO_SITE_ORIGIN || "https://example.com").replace(
   /\/$/,
   "",
 );
-const preview =
-  loadEnv(process.env.NODE_ENV || "production", process.cwd(), "SITE_")
-    .SITE_NOINDEX === "true";
+const env = loadEnv(process.env.NODE_ENV || "production", process.cwd(), [
+  "SITE_",
+  "PUBLIC_",
+]);
 const dist = resolve(process.env.ARTIFACT_DIR || "dist");
 
 async function filesUnder(directory: string): Promise<string[]> {
@@ -164,8 +166,20 @@ test("generated pages have valid HTML and complete page metadata", () => {
     assert.ok(attr(meta(nodes, "name", "twitter:image"), "content"), path);
     assert.ok(attr(meta(nodes, "name", "twitter:card"), "content"), path);
     const robots = attr(meta(nodes, "name", "robots"), "content");
-    if (preview || path.endsWith("/404.html"))
-      assert.match(robots ?? "", /noindex/);
+    const noindex = env.SITE_NOINDEX === "true" || isNoindexPath(path, base);
+    assert.equal(robots, noindex ? "noindex,follow" : "index,follow", path);
+  }
+});
+
+test("consent and analytics match the public build settings", () => {
+  const consent = env.PUBLIC_ENABLE_CONSENT === "true";
+  const id = env.PUBLIC_GA_MEASUREMENT_ID?.trim() ?? "";
+  for (const [path, { nodes }] of pages) {
+    const host = nodes.find(
+      (node) => attr(node, "data-cookie-consent") !== undefined,
+    );
+    assert.equal(!!host, consent, path);
+    if (host) assert.ok(attr(host, "data-analytics-id") === id, path);
   }
 });
 
@@ -248,70 +262,42 @@ test("internal links, assets, and fragments resolve within the build", () => {
   }
 });
 
-test("robots and sitemap match the indexing mode", async () => {
+test("robots and sitemap list the public pages", async () => {
   const robots = await readFile(join(dist, "robots.txt"), "utf8");
   const sitemapFiles = files
     .map((file) => relative(dist, file).split(sep).join("/"))
     .filter((file) => /^sitemap.*\.xml$/.test(file));
-  if (preview) {
-    assert.doesNotMatch(robots, /Sitemap:/i);
-    assert.deepEqual(sitemapFiles, []);
-    for (const { nodes } of pages.values()) {
-      assert.ok(
-        !nodes.some(
-          (node) => node.tagName === "link" && attr(node, "rel") === "sitemap",
-        ),
-      );
-    }
-  } else {
-    assert.deepEqual(sitemapFiles, ["sitemap.xml"]);
-    const sitemap = await readFile(join(dist, "sitemap.xml"), "utf8");
-    assert.equal(XMLValidator.validate(sitemap), true);
-    const parser = new XMLParser({ ignoreAttributes: false });
-    const parsed = parser.parse(sitemap).urlset;
-    assert.equal(
-      parsed["@_xmlns"],
-      "http://www.sitemaps.org/schemas/sitemap/0.9",
-    );
-    const entries: { loc: string }[] = Array.isArray(parsed.url)
-      ? parsed.url
-      : [parsed.url];
-    const urls = entries.map((entry) => entry.loc);
-    assert.equal(new Set(urls).size, urls.length);
-    for (const url of urls) {
-      const path = new URL(url).pathname;
-      const page = pages.get(path) ?? pages.get(`${path}/`);
-      assert.ok(page, path);
-      assert.doesNotMatch(
-        attr(meta(page.nodes, "name", "robots"), "content") ?? "",
-        /noindex/i,
-        path,
-      );
-    }
-    assert.ok(urls.includes(`${origin}${base}/`));
-    const indexablePages = [...pages]
+  assert.deepEqual(sitemapFiles, ["sitemap.xml"]);
+  const sitemap = await readFile(join(dist, "sitemap.xml"), "utf8");
+  assert.equal(XMLValidator.validate(sitemap), true);
+  const parser = new XMLParser({ ignoreAttributes: false });
+  const parsed = parser.parse(sitemap).urlset;
+  assert.equal(
+    parsed["@_xmlns"],
+    "http://www.sitemaps.org/schemas/sitemap/0.9",
+  );
+  const entries: { loc: string }[] = Array.isArray(parsed.url)
+    ? parsed.url
+    : [parsed.url];
+  const urls = entries.map((entry) => entry.loc);
+  assert.equal(new Set(urls).size, urls.length);
+  const indexablePages = [...pages.keys()]
+    .filter((path) => !isNoindexPath(path, base))
+    .map((path) => `${origin}${path}`);
+  assert.deepEqual(new Set(urls), new Set(indexablePages));
+  assert.deepEqual(
+    [...robots.matchAll(/^Sitemap:[ \t]*(\S+)[ \t]*$/gm)].map(
+      (match) => match[1],
+    ),
+    [`${origin}${base}/sitemap.xml`],
+  );
+  for (const [path, { nodes }] of pages) {
+    const links = nodes
       .filter(
-        ([, { nodes }]) =>
-          !/noindex/i.test(
-            attr(meta(nodes, "name", "robots"), "content") ?? "",
-          ),
+        (node) => node.tagName === "link" && attr(node, "rel") === "sitemap",
       )
-      .map(([path]) => `${origin}${path}`);
-    assert.deepEqual(new Set(urls), new Set(indexablePages));
-    assert.deepEqual(
-      [...robots.matchAll(/^Sitemap:[ \t]*(\S+)[ \t]*$/gm)].map(
-        (match) => match[1],
-      ),
-      [`${origin}${base}/sitemap.xml`],
-    );
-    for (const [path, { nodes }] of pages) {
-      const links = nodes
-        .filter(
-          (node) => node.tagName === "link" && attr(node, "rel") === "sitemap",
-        )
-        .map((node) => attr(node, "href"));
-      assert.deepEqual(links, [`${base}/sitemap.xml`], path);
-    }
+      .map((node) => attr(node, "href"));
+    assert.deepEqual(links, [`${base}/sitemap.xml`], path);
   }
 });
 
@@ -329,14 +315,11 @@ test("LLM index and Markdown alternatives cover indexable pages", async () => {
     const describedBy = nodes.filter(
       (node) => node.tagName === "link" && attr(node, "rel") === "describedby",
     );
-    const noindex = /noindex/i.test(
-      attr(meta(nodes, "name", "robots"), "content") ?? "",
-    );
     const markdownPath =
       path === `${base}/`
         ? `${path}index.md`
         : `${path.replace(/(?:\/|\.html)$/, "")}.md`;
-    if (noindex) {
+    if (isNoindexPath(path, base)) {
       assert.deepEqual(alternate, [], path);
       assert.deepEqual(describedBy, [], path);
       assert.ok(!paths.has(markdownPath), markdownPath);
@@ -360,18 +343,14 @@ test("LLM index and Markdown alternatives cover indexable pages", async () => {
     expected.add(`${origin}${markdownPath}`);
   }
 
-  if (preview) {
-    assert.ok(!paths.has(indexPath));
-  } else {
-    const index = await readFile(join(dist, "llms.txt"), "utf8");
-    assert.match(index, /^# .+/);
-    assert.match(index, /^> .+/m);
-    const links = [
-      ...index.matchAll(/^- \[(?:[^\]\\]|\\.)+\]\(([^)]+)\)/gm),
-    ].map((match) => match[1]);
-    assert.equal(new Set(links).size, links.length);
-    assert.deepEqual(new Set(links), expected);
-  }
+  const index = await readFile(join(dist, "llms.txt"), "utf8");
+  assert.match(index, /^# .+/);
+  assert.match(index, /^> .+/m);
+  const links = [...index.matchAll(/^- \[(?:[^\]\\]|\\.)+\]\(([^)]+)\)/gm)].map(
+    (match) => match[1],
+  );
+  assert.equal(new Set(links).size, links.length);
+  assert.deepEqual(new Set(links), expected);
 });
 
 test("manifest, JSON-LD, and media reference valid generated assets", async () => {

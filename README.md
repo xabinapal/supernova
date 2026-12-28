@@ -41,9 +41,9 @@ alternatives for indexable pages such as `/features.md`. Add
 `make build` and `make preview` to view these files locally; the development
 server does not generate them.
 
-Set `SITE_NOINDEX=true` for a review build to mark pages noindex and omit the
-sitemap and LLM files. This does not restrict access to the site. To exclude
-individual pages, add their paths to `noindexPaths` in `src/lib/indexing.ts`.
+`SITE_NOINDEX=true` marks built HTML pages `noindex` without changing the
+sitemap, Markdown or integrations. To exclude individual pages from the
+sitemap and Markdown, add their paths to `noindexPaths` in `src/lib/indexing.ts`.
 
 Export `ASTRO_SITE_ORIGIN` and `ASTRO_BASE_PATH` to set the public URL and
 path. They default to `https://example.com` and `/` for local builds.
