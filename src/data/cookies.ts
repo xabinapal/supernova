@@ -1,3 +1,5 @@
+export const consentEnabled = import.meta.env.PUBLIC_ENABLE_CONSENT === "true";
+
 // Cookie paths are not isolated when one deployment is nested under another.
 export const cookiePath = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
 const scope = Array.from(new TextEncoder().encode(cookiePath), (byte) =>

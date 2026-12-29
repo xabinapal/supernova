@@ -1,5 +1,6 @@
 ---
 import { documentationPath } from "../../data/documentation";
+import { site } from "../../lib/site";
 
 interface Props {
   href?: string;
@@ -12,7 +13,7 @@ const isDocumentation =
   Astro.url.pathname.startsWith(`${base}${documentationPath}`);
 const {
   href = isDocumentation ? "#_top" : "#content",
-  label = "Skip to content",
+  label = site.skipLinkLabel,
   class: className,
 } = Astro.props;
 ---

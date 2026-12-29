@@ -2,11 +2,13 @@
 import { Search, X } from "@lucide/astro";
 ---
 
-<div class="site-search" data-site-search data-site-shell-background hidden>
+<div class="site-search" data-site-search data-site-shell-background>
   <button
     class="site-search-trigger"
     type="button"
     aria-label="Search documentation"
+    disabled
+    aria-haspopup="dialog"
     aria-keyshortcuts="Control+K Meta+K"
   >
     <Search size={19} aria-hidden="true" /><span>Search documentation</span>

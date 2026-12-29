@@ -4,7 +4,7 @@ import { join, relative, resolve, sep } from "node:path";
 import test from "node:test";
 import { URL } from "node:url";
 import { parse } from "parse5";
-import { XMLParser, XMLValidator } from "fast-xml-parser";
+import { DOMParser, onWarningStopParsing } from "@xmldom/xmldom";
 import { loadEnv } from "vite";
 import { documentationPath } from "../src/data/documentation.ts";
 import { site } from "../src/lib/site.ts";
@@ -171,6 +171,25 @@ test("generated pages have valid HTML and complete page metadata", () => {
   }
 });
 
+test("font preloads are unique local WOFF2 assets in the head", () => {
+  for (const [path, { nodes }] of pages) {
+    const body = nodes.findIndex((node) => node.tagName === "body");
+    const seen = new Set<string>();
+    for (const [index, node] of nodes.entries()) {
+      if (node.tagName !== "link" || attr(node, "as") !== "font") continue;
+      const href = attr(node, "href");
+      assert.ok(index < body, path);
+      assert.equal(attr(node, "rel"), "preload", path);
+      assert.equal(attr(node, "type"), "font/woff2", path);
+      assert.ok(attr(node, "crossorigin") !== undefined, path);
+      assert.ok(href, path);
+      assert.ok(href.endsWith(".woff2") && paths.has(href), path);
+      assert.ok(!seen.has(href), `${path}: duplicate font preload ${href}`);
+      seen.add(href);
+    }
+  }
+});
+
 test("consent and analytics match the public build settings", () => {
   const consent = env.PUBLIC_ENABLE_CONSENT === "true";
   const id = env.PUBLIC_GA_MEASUREMENT_ID?.trim() ?? "";
@@ -179,6 +198,12 @@ test("consent and analytics match the public build settings", () => {
       (node) => attr(node, "data-cookie-consent") !== undefined,
     );
     assert.equal(!!host, consent, path);
+    const preferences = nodes.filter(
+      (node) => attr(node, "data-cc") === "show-preferencesModal",
+    );
+    assert.equal(preferences.length > 0, consent, path);
+    for (const button of preferences)
+      assert.ok(attr(button, "disabled") !== undefined, path);
     if (host) assert.ok(attr(host, "data-analytics-id") === id, path);
   }
 });
@@ -269,17 +294,21 @@ test("robots and sitemap list the public pages", async () => {
     .filter((file) => /^sitemap.*\.xml$/.test(file));
   assert.deepEqual(sitemapFiles, ["sitemap.xml"]);
   const sitemap = await readFile(join(dist, "sitemap.xml"), "utf8");
-  assert.equal(XMLValidator.validate(sitemap), true);
-  const parser = new XMLParser({ ignoreAttributes: false });
-  const parsed = parser.parse(sitemap).urlset;
+  const parser = new DOMParser({ onError: onWarningStopParsing });
+  const root = parser.parseFromString(
+    sitemap,
+    "application/xml",
+  ).documentElement;
+  assert.equal(root?.localName, "urlset");
   assert.equal(
-    parsed["@_xmlns"],
+    root.namespaceURI,
     "http://www.sitemaps.org/schemas/sitemap/0.9",
   );
-  const entries: { loc: string }[] = Array.isArray(parsed.url)
-    ? parsed.url
-    : [parsed.url];
-  const urls = entries.map((entry) => entry.loc);
+  const urls = Array.from(root.getElementsByTagName("url"), (entry) => {
+    const loc = entry.getElementsByTagName("loc");
+    assert.equal(loc.length, 1);
+    return loc[0].textContent;
+  });
   assert.equal(new Set(urls).size, urls.length);
   const indexablePages = [...pages.keys()]
     .filter((path) => !isNoindexPath(path, base))

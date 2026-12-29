@@ -7,6 +7,9 @@ export const site = {
   language: "en",
   locale: "en_US",
   themeColor: "#344054",
+  backgroundColor: "#ffffff",
+  menuLabel: "Menu",
+  skipLinkLabel: "Skip to content",
   navigation: [
     { label: "Home", path: "/" },
     { label: "Features", path: "/features/" },

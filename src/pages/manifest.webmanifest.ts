@@ -13,7 +13,7 @@ export const GET: APIRoute = () =>
       start_url: `${base}/`,
       scope: `${base}/`,
       display: "standalone",
-      background_color: "#ffffff",
+      background_color: site.backgroundColor,
       theme_color: site.themeColor,
       icons: [
         { src: icon, sizes: "any", type: "image/svg+xml", purpose: "any" },

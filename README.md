@@ -19,7 +19,9 @@ This installs dependencies when needed and starts the site at
 
 ## Customize
 
-- Set the site name, description, language, and navigation in `src/lib/site.ts`.
+- Set the site details, colors, navigation and labels in `src/lib/site.ts`.
+- Set the social image and any critical font preloads in `src/lib/site-assets.ts`.
+  System fonts need no preloads.
 - Edit website pages in `src/pages/`. When Starlight is installed, edit
   documentation in `src/content/docs/docs/`.
 - Reuse the components in `src/components/site/` and layouts in `src/layouts/`.

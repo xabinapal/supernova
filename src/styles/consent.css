@@ -41,6 +41,11 @@
   --cc-overlay-bg: color-mix(in srgb, var(--surface-inverse) 45%, transparent);
 }
 
+/* CookieConsent resets button styles, including the active color scheme. */
+#cc-main button {
+  color-scheme: inherit;
+}
+
 #cc-main .cm,
 #cc-main .pm {
   border: 1px solid var(--input);
@@ -88,11 +93,8 @@
   outline-offset: 3px;
 }
 
-body.preferences-open {
-  position: fixed;
-  inset-inline: 0;
-  width: 100%;
-  overflow-y: scroll;
+html.show--preferences {
+  overflow-y: hidden;
 }
 
 #cc-main .pm__section-table {

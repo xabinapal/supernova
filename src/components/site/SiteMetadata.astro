@@ -2,6 +2,8 @@
 import favicon from "../../assets/app-icon.svg?url";
 import appleTouchIcon from "../../assets/apple-touch-icon.png?url";
 import consentStyles from "../../styles/consent.css?url";
+import { consentEnabled } from "../../data/cookies";
+import { fontPreloads } from "../../lib/site-assets";
 import { serializeJsonLd, siteGraph } from "../../lib/seo";
 
 interface Props {
@@ -18,11 +20,14 @@ const jsonLd = [
 <style is:inline>
 @layer theme, base, starlight, components, utilities;
 </style>
+{fontPreloads(Astro.url.pathname.slice(base.length), structuredData).map(
+  (font) => (
+    <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />
+  ),
+)}
 <link rel="icon" href={favicon} type="image/svg+xml">
 <link rel="apple-touch-icon" href={appleTouchIcon}>
 <link rel="manifest" href={`${base}/manifest.webmanifest`}>
-{import.meta.env.PUBLIC_ENABLE_CONSENT === "true" && (
-  <link rel="stylesheet" href={consentStyles} />
-)}
+{consentEnabled && <link rel="stylesheet" href={consentStyles} />}
 <link rel="sitemap" href={`${base}/sitemap.xml`}>
 {jsonLd.map((json) => <script type="application/ld+json" set:html={json} />)}

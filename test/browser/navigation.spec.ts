@@ -20,6 +20,66 @@ const groups: readonly {
 }[] = site.navigationGroups;
 const group = groups[0];
 
+test("the header stays usable when navigation scripts fail", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/*.js", (route) => route.abort());
+  await page.goto(`${base}/`);
+  await expect(page.locator(".menu-toggle")).toBeHidden();
+  await expect(
+    page.locator("#menu-mobile nav").getByRole("link").first(),
+  ).toBeVisible();
+  for (const button of await page
+    .locator('[data-site-search] > button, [data-cc="show-preferencesModal"]')
+    .all()) {
+    await expect(button).toBeDisabled();
+  }
+});
+
+test("late webfonts do not reflow the heading or navigation", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fonts = Promise.withResolvers<void>();
+  const requested: string[] = [];
+  await page.route("**/*.woff2", async (route) => {
+    requested.push(route.request().url());
+    await fonts.promise;
+    await route.fallback();
+  });
+  const boxes = () =>
+    page
+      .locator("header, main h1, main")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => [node.clientWidth, node.clientHeight]),
+      );
+  try {
+    await page.goto(`${base}/`, { waitUntil: "domcontentloaded" });
+    const preloads = await page
+      .locator('head link[as="font"]')
+      .evaluateAll((links) =>
+        links.map((node) => (node as HTMLLinkElement).href),
+      );
+    if (!preloads.length) {
+      expect(requested).toEqual([]);
+      return;
+    }
+    // Allow optional faces to reach their fallback before releasing the requests.
+    await page.waitForTimeout(300);
+    const before = await boxes();
+    fonts.resolve();
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForLoadState("load");
+    expect(await boxes()).toEqual(before);
+    expect(requested).toEqual(expect.arrayContaining(preloads));
+    expect(new Set(requested).size).toBe(requested.length);
+  } finally {
+    fonts.resolve();
+  }
+});
+
 test("desktop navigation identifies the current page and follows a link", async ({
   page,
 }) => {
@@ -140,7 +200,7 @@ test("mobile menu traps focus, closes on Escape and restores focus", async ({
   await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
   await expect(page.locator("main")).toHaveAttribute("inert", "");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  const nav = page.getByRole("navigation", { name: "Mobile navigation" });
+  const nav = page.getByRole("navigation", { name: "Site navigation" });
   await expect(nav.locator("a:visible").first()).toBeFocused();
   const home = nav.locator(`:scope > ul > li > a[href="${base}/"]`);
   if (await home.count())
@@ -193,7 +253,7 @@ for (const route of ["/", ...(documentationPath ? [documentationPath] : [])]) {
       list.append(item);
     });
     await page.getByRole("button", { name: "Open menu" }).click();
-    const nav = page.getByRole("navigation", { name: "Mobile navigation" });
+    const nav = page.getByRole("navigation", { name: "Site navigation" });
     await expect(nav.locator("a:visible").first()).toBeFocused();
     const link = nav.getByRole("link", { name: "Go to target" });
     await link.focus();
@@ -248,7 +308,7 @@ test("mobile links opened separately restore menu focus and scroll", async ({
   const scrollY = await page.evaluate(() => window.scrollY);
   expect(scrollY).toBe(800);
   const toggle = page.getByRole("button", { name: "Open menu" });
-  const nav = page.getByRole("navigation", { name: "Mobile navigation" });
+  const nav = page.getByRole("navigation", { name: "Site navigation" });
   const openMenu = async () => {
     const box = await toggle.boundingBox();
     if (!box) throw new Error("The mobile menu button is missing");
@@ -309,9 +369,7 @@ for (const width of [375, 1280]) {
     try {
       const page = await context.newPage();
       await page.goto(`${base}/`);
-      const nav = page.getByRole("navigation", {
-        name: "Site navigation without JavaScript",
-      });
+      const nav = page.locator("#menu-mobile nav");
       await expect(nav).toBeVisible();
       await expect(
         page.getByRole("navigation", { name: "Main navigation" }),
@@ -319,7 +377,9 @@ for (const width of [375, 1280]) {
       await expect(
         page.getByRole("button", { name: "Open menu" }),
       ).toBeHidden();
-      const link = nav.locator('a[href^="/"]:not([href^="//"])').first();
+      const link = nav
+        .locator('a[href^="/"]:not([href^="//"]):visible')
+        .first();
       test.skip(
         !(await link.count()),
         "No local navigation link is configured",

@@ -1,4 +1,4 @@
-import { acceptedCategory, run, showPreferences } from "vanilla-cookieconsent";
+import { acceptedCategory, run } from "vanilla-cookieconsent";
 import {
   consentCookieName,
   cookiePath,
@@ -14,7 +14,6 @@ const consentUpdates =
     ? null
     : new BroadcastChannel(consentCookieName);
 consentUpdates?.addEventListener("message", () => location.reload());
-let preferencesScrollY = 0;
 
 function cookieTable(
   category: (typeof cookieTechnologies)[number]["category"],
@@ -65,18 +64,6 @@ await run({
   onChange: () => {
     consentUpdates?.postMessage(null);
     if (syncConsent()) location.reload();
-  },
-  onModalShow: ({ modalName }) => {
-    if (modalName !== "preferencesModal") return;
-    preferencesScrollY = window.scrollY;
-    document.body.style.top = `-${preferencesScrollY}px`;
-    document.body.classList.add("preferences-open");
-  },
-  onModalHide: ({ modalName }) => {
-    if (modalName !== "preferencesModal") return;
-    document.body.classList.remove("preferences-open");
-    document.body.style.removeProperty("top");
-    window.scrollTo({ top: preferencesScrollY, behavior: "instant" });
   },
   categories: {
     necessary: { enabled: true, readOnly: true },
@@ -137,11 +124,11 @@ await run({
     },
   },
 });
+// CookieConsent adds aria-haspopup only to triggers it binds.
 for (const button of document.querySelectorAll<HTMLButtonElement>(
-  "[data-cookie-preferences]",
+  '[data-cc="show-preferencesModal"][aria-haspopup="dialog"]',
 )) {
-  button.hidden = false;
-  button.addEventListener("click", () => showPreferences());
+  button.disabled = false;
 }
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();

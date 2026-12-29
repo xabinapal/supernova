@@ -13,7 +13,8 @@ if (host) {
     let timer: ReturnType<typeof setTimeout>;
 
     const unavailable = () =>
-      host.inert || document.body.classList.contains("preferences-open");
+      host.inert ||
+      document.documentElement.classList.contains("show--preferences");
     const open = () => {
       if (unavailable() || dialog.open) return;
       dialog.showModal();
@@ -94,6 +95,6 @@ if (host) {
         }
       }, 200);
     });
-    host.hidden = false;
+    trigger.disabled = false;
   }
 }

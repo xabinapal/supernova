@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { loadEnv } from "vite";
 import { expect, localPages, test } from "./site-fixture";
 const base = (process.env.ASTRO_BASE_PATH || "").replace(/\/$/, "");
@@ -7,6 +8,99 @@ const publicEnv = loadEnv(
   "PUBLIC_",
 );
 const configured = !!publicEnv.PUBLIC_GA_MEASUREMENT_ID;
+
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+
+for (const width of [390, 1440]) {
+  test(`header and footer controls keep their space while scripts load at ${width}px`, async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.RUN_INTEGRATION_TESTS !== "true",
+      "Requires the non-delivering fixture build",
+    );
+    await page.emulateMedia({
+      reducedMotion: "reduce",
+      colorScheme: width === 390 ? "dark" : "light",
+    });
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "webdriver", { get: () => false }),
+    );
+    const scripts = Promise.withResolvers<void>();
+    await page.route("**/*.js", async (route) => {
+      await scripts.promise;
+      await route.fallback();
+    });
+    const footer = page.locator(
+      '.site-footer [data-cc="show-preferencesModal"]',
+    );
+    const trigger = page.locator("[data-site-search] > button");
+    const geometry = () =>
+      page
+        .locator(
+          "header nav a:first-child, [data-site-search] > button, .menu-toggle, .site-footer, .site-footer [data-cc]",
+        )
+        .evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const box = node.getBoundingClientRect();
+            return [box.x, box.width, box.height];
+          }),
+        );
+    try {
+      await page.goto(`${base}/`, { waitUntil: "commit" });
+      await expect(footer).toBeVisible();
+      await expect(footer).toBeDisabled();
+      if (await trigger.count()) {
+        await expect(trigger).toBeVisible();
+        await expect(trigger).toBeDisabled();
+      }
+      // The font set can wait for deferred scripts even after each face loads.
+      await page.waitForFunction(() =>
+        Array.from(document.fonts).every((face) => face.status !== "loading"),
+      );
+      const before = await geometry();
+      scripts.resolve();
+      await page.waitForLoadState("load");
+      await expect(footer).toBeEnabled();
+      if (await trigger.count()) await expect(trigger).toBeEnabled();
+      expect(await geometry()).toEqual(before);
+    } finally {
+      scripts.resolve();
+    }
+
+    await page
+      .locator('[data-cookie-consent] [data-role="necessary"]:visible')
+      .click();
+    await page.evaluate(() =>
+      window.scrollTo({
+        top: document.documentElement.scrollHeight,
+        behavior: "instant",
+      }),
+    );
+    await footer.focus();
+    const position = () =>
+      footer.evaluate((button) => [
+        window.scrollY,
+        button.getBoundingClientRect().y,
+        document.body.clientWidth,
+      ]);
+    const before = await position();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("html")).toHaveClass(/show--preferences/);
+    const dialog = '[role="dialog"]:focus-within';
+    await expect(page.locator(dialog)).toBeVisible();
+    const contrast = await new AxeBuilder({ page })
+      .include(dialog)
+      .withRules(["color-contrast"])
+      .analyze();
+    expect(contrast.violations).toEqual([]);
+    expect(await position()).toEqual(before);
+    await page.keyboard.press("Escape");
+    await expect(footer).toBeFocused();
+    expect(await position()).toEqual(before);
+  });
+}
 
 test("consent gates optional services and honors withdrawal", async ({
   page,
@@ -240,7 +334,9 @@ test("consent and analytics are disabled until explicitly enabled", async ({
   );
   for (const route of localPages) {
     await page.goto(`${base}${route}`);
-    await expect(page.locator("[data-cookie-consent]")).toHaveCount(0);
+    await expect(
+      page.locator('[data-cookie-consent], [data-cc="show-preferencesModal"]'),
+    ).toHaveCount(0);
     await expect(page.locator('script[src*="googletagmanager"]')).toHaveCount(
       0,
     );
