@@ -9,13 +9,47 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { URL } from "node:url";
-import type { AstroIntegration, AstroUserConfig } from "astro";
 import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
+import type { AstroIntegration, AstroUserConfig } from "astro";
 import llmsTxt from "astro-llms-txt";
 import { loadEnv } from "vite";
 import { isNoindexPath, shouldNoindexBuild } from "./indexing.ts";
 import { site } from "./site.ts";
+import { withBase } from "./urls.ts";
+
+async function prepareMarkdown(dir: URL, root: URL) {
+  // Only link to generated pages. Downloads in public/ must stay byte-for-byte intact.
+  const files = (
+    await Array.fromAsync(glob(["**/*.md", "llms.txt"], { cwd: dir }))
+  ).filter((name) => !existsSync(join("public", name)));
+  const pages = new Map<string, string>();
+  for (const name of files) {
+    if (!name.endsWith(".md")) continue;
+    const url = new URL(name, root).href;
+    pages.set(url.replace(/(?:\/index)?\.md$/, ""), url);
+  }
+
+  // Skip code examples and keep query strings and section anchors.
+  const linkPages = (text: string) =>
+    text.replace(
+      /(`+)[\s\S]*?\1|\]\((https?:\/\/[^\s)?#]+?)\/?([?#][^\s)]*)?\)/g,
+      (match, code, href, suffix = "") => {
+        if (code) return match;
+        const target = pages.get(href);
+        return target ? `](${target}${suffix})` : match;
+      },
+    );
+
+  // GitHub Pages and Astro preview cannot set per-file charset headers.
+  // A UTF-8 BOM lets browsers decode the generated text correctly.
+  const utf8 = new TextDecoder("utf-8", { fatal: true });
+  for (const name of files) {
+    const file = new URL(name, dir);
+    const text = utf8.decode(await readFile(file));
+    await writeFile(file, `\uFEFF${linkPages(text)}`);
+  }
+}
 
 export function createSiteConfig(
   extraIntegrations: AstroIntegration[] = [],
@@ -27,8 +61,9 @@ export function createSiteConfig(
   );
   const noindex = shouldNoindexBuild(environment.SITE_NOINDEX);
   const base = process.env.ASTRO_BASE_PATH || "/";
+  const origin = process.env.ASTRO_SITE_ORIGIN || site.origin;
   return {
-    site: process.env.ASTRO_SITE_ORIGIN || site.origin,
+    site: origin,
     base,
     outDir: process.env.ASTRO_OUTPUT_DIR || "./dist",
     output: "static",
@@ -66,18 +101,8 @@ export function createSiteConfig(
               new URL("sitemap.xml", dir),
             );
             await unlink(new URL("sitemap-index.xml", dir));
-            // GitHub Pages and Astro preview cannot set per-file charset headers.
-            // A UTF-8 BOM lets browsers decode the generated text correctly.
-            const utf8 = new TextDecoder("utf-8", { fatal: true });
-            for await (const name of glob(["**/*.md", "llms.txt"], {
-              cwd: dir,
-            })) {
-              // Preserve downloads copied verbatim from public/.
-              if (existsSync(join("public", name))) continue;
-              const file = new URL(name, dir);
-              const text = utf8.decode(await readFile(file));
-              await writeFile(file, `\uFEFF${text}`);
-            }
+            await prepareMarkdown(dir, new URL(withBase("/", base), origin));
+
             // GitHub Pages has no custom headers. Apply noindex after
             // astro-llms-txt has processed the public pages.
             if (!noindex) return;

@@ -1,7 +1,23 @@
 import Alpine from "alpinejs";
 
+// Mobile Safari can still scroll a page with overflow hidden.
+let menuScrollY = 0;
+export function lockMenuScroll(open: boolean) {
+  const root = document.documentElement;
+  if (open) {
+    menuScrollY = window.scrollY;
+    document.body.style.top = `${-menuScrollY}px`;
+    root.classList.add("menu-locked");
+  } else {
+    root.classList.remove("menu-locked");
+    document.body.style.removeProperty("top");
+    window.scrollTo({ top: menuScrollY, behavior: "instant" });
+  }
+}
+
 Alpine.data("mobileNav", () => ({
   sheet: false,
+  lockMenuScroll,
 
   init() {
     this.syncBackgroundInert(this.sheet);
@@ -24,6 +40,7 @@ Alpine.data("mobileNav", () => ({
       return;
     }
 
+    this.lockMenuScroll(true);
     this.sheet = true;
     this.$nextTick(() => {
       this.$refs.sheet.scrollTop = 0;
@@ -58,6 +75,7 @@ Alpine.data("mobileNav", () => ({
     if (!this.sheet) return;
 
     this.sheet = false;
+    this.lockMenuScroll(false);
     if (returnFocus === null) return;
     this.$nextTick(() => {
       (returnFocus ?? this.$refs.burger).focus({ preventScroll: true });
@@ -115,10 +133,7 @@ Alpine.data("mobileNav", () => ({
 const header = document.querySelector("header");
 if (header) {
   const syncCompact = () => {
-    if (
-      header.classList.contains("menu-open") ||
-      document.documentElement.classList.contains("show--preferences")
-    )
+    if (document.documentElement.matches(".menu-locked, .show--preferences"))
       return;
     // Separate thresholds avoid toggling as the shrinking header reflows.
     if (window.scrollY > 96) header.classList.add("nav-compact");

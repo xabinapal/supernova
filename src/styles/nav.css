@@ -96,12 +96,16 @@
 .skip-link:focus {
   top: 1rem;
 }
+html.menu-locked {
+  overflow-y: hidden;
+  overscroll-behavior-y: none;
+  scroll-padding-top: 0;
+}
+html.menu-locked body {
+  position: fixed;
+  inset-inline: 0;
+}
 @media (max-width: 63.999rem) {
-  html:has(.nav-sheet.is-open) {
-    overflow-y: hidden;
-    /* Focusing a sticky header link must not scroll the page underneath. */
-    scroll-padding-top: 0;
-  }
   .desktop-nav {
     display: none;
   }
@@ -116,6 +120,7 @@
     inset: var(--header-h, 5rem) 0 0;
     z-index: 19;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
     background: var(--background);
     padding-block: 2rem;
   }
