@@ -1,6 +1,7 @@
 import { documentationPath } from "../data/documentation.ts";
 
 export const site = {
+  origin: "https://example.com",
   name: "Website",
   shortName: "Website",
   description: "A starter website built with Astro.",

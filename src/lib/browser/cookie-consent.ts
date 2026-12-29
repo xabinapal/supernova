@@ -1,9 +1,15 @@
-import { acceptedCategory, run } from "vanilla-cookieconsent";
 import {
+  acceptedCategory,
+  type CookieConsentConfig,
+  getCookie,
+  run,
+  validConsent,
+} from "vanilla-cookieconsent";
+import {
+  consentCategories,
   consentCookieName,
+  consentLanguage,
   cookiePath,
-  cookiePrefix,
-  cookieTechnologies,
 } from "../../data/cookies";
 import { createAnalytics } from "./analytics";
 
@@ -13,123 +19,84 @@ const consentUpdates =
   typeof BroadcastChannel === "undefined"
     ? null
     : new BroadcastChannel(consentCookieName);
-consentUpdates?.addEventListener("message", () => location.reload());
 
-function cookieTable(
-  category: (typeof cookieTechnologies)[number]["category"],
-) {
-  return {
-    headers: {
-      service: "Service",
-      name: "Cookie",
-      purpose: "Purpose",
-      duration: "Duration",
-    },
-    body: cookieTechnologies
-      .filter((item) => item.category === category)
-      .map(({ service, name, purpose, duration }) => ({
-        service,
-        name,
-        purpose,
-        duration,
-      })),
-  };
+function refreshConsent() {
+  // An unanswered notice differs from a choice to reject optional services.
+  const saved = getCookie("categories");
+  const valid = validConsent();
+  const changed = (category: string) =>
+    saved?.includes(category) !==
+    (valid ? acceptedCategory(category) : undefined);
+  if (Object.keys(consentCategories).some(changed)) location.reload();
 }
 
 function syncConsent() {
   return analytics.update(acceptedCategory("analytics"));
 }
 
-await run({
-  root: host,
-  mode: "opt-in",
-  revision: 1,
-  manageScriptTags: false,
-  cookie: {
-    name: consentCookieName,
-    path: cookiePath,
-    expiresAfterDays: 365,
-    sameSite: "Lax",
-  },
-  guiOptions: {
-    consentModal: {
-      layout: "box wide",
-      position: "bottom center",
-      equalWeightButtons: true,
+export async function setupConsent(
+  onModalReady?: CookieConsentConfig["onModalReady"],
+) {
+  await run({
+    root: host,
+    mode: "opt-in",
+    revision: 1,
+    manageScriptTags: false,
+    cookie: {
+      name: consentCookieName,
+      domain: "",
+      path: cookiePath,
+      expiresAfterDays: 365,
+      sameSite: "Lax",
     },
-    preferencesModal: { layout: "box", equalWeightButtons: true },
-  },
-  onFirstConsent: () => consentUpdates?.postMessage(null),
-  onConsent: syncConsent,
-  onChange: () => {
-    consentUpdates?.postMessage(null);
-    if (syncConsent()) location.reload();
-  },
-  categories: {
-    necessary: { enabled: true, readOnly: true },
-    analytics: {
-      enabled: false,
-      autoClear: {
-        cookies: [
-          { name: new RegExp(`^${cookiePrefix}_ga(?:_|$)`), path: cookiePath },
-        ],
+    guiOptions: {
+      consentModal: {
+        layout: "box wide",
+        position: "bottom center",
+        equalWeightButtons: true,
+      },
+      preferencesModal: { layout: "box", equalWeightButtons: true },
+    },
+    onModalReady({ modalName, modal }) {
+      if (modalName === "consentModal") {
+        // Keep page controls and dialogs clear of the fixed notice as it wraps.
+        new ResizeObserver(() => {
+          document.documentElement.style.setProperty(
+            "--consent-height",
+            `${modal.offsetHeight}px`,
+          );
+        }).observe(modal);
+        // Let Tab leave the notice. Only the preferences dialog traps focus.
+        modal.addEventListener("keydown", (event) => {
+          if (event.key === "Tab") event.stopPropagation();
+        });
+      }
+      onModalReady?.({ modal, modalName });
+    },
+    onFirstConsent: () => consentUpdates?.postMessage(null),
+    onConsent: syncConsent,
+    onChange: () => {
+      consentUpdates?.postMessage(null);
+      if (syncConsent()) location.reload();
+    },
+    categories: {
+      ...consentCategories,
+      analytics: {
+        ...consentCategories.analytics,
+        autoClear: { cookies: analytics.cookies },
       },
     },
-  },
-  language: {
-    default: "en",
-    translations: {
-      en: {
-        consentModal: {
-          title: "Cookie preferences",
-          description:
-            "Choose whether to allow optional analytics. You can change your choice at any time.",
-          acceptAllBtn: "Accept all",
-          acceptNecessaryBtn: "Reject optional",
-          showPreferencesBtn: "Manage preferences",
-        },
-        preferencesModal: {
-          title: "Cookie preferences",
-          acceptAllBtn: "Accept all",
-          acceptNecessaryBtn: "Reject optional",
-          savePreferencesBtn: "Save preferences",
-          closeIconLabel: "Close",
-          sections: [
-            {
-              title: "Your choice",
-              description:
-                "You can change your preferences using the link in the footer.",
-            },
-            {
-              title: "Necessary",
-              description: "These remember your consent choice.",
-              linkedCategory: "necessary",
-              cookieTable: {
-                caption: "Necessary cookies",
-                ...cookieTable("necessary"),
-              },
-            },
-            {
-              title: "Analytics",
-              description: "Allow optional analytics to understand site usage.",
-              linkedCategory: "analytics",
-              cookieTable: {
-                caption: "Analytics cookies",
-                ...cookieTable("analytics"),
-              },
-            },
-          ],
-        },
-      },
-    },
-  },
-});
-// CookieConsent adds aria-haspopup only to triggers it binds.
-for (const button of document.querySelectorAll<HTMLButtonElement>(
-  '[data-cc="show-preferencesModal"][aria-haspopup="dialog"]',
-)) {
-  button.disabled = false;
+    language: consentLanguage,
+  });
+
+  // CookieConsent adds aria-haspopup only to triggers it binds.
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    '[data-cc="show-preferencesModal"][aria-haspopup="dialog"]',
+  )) {
+    button.disabled = false;
+  }
+  consentUpdates?.addEventListener("message", refreshConsent);
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) refreshConsent();
+  });
 }
-window.addEventListener("pageshow", (event) => {
-  if (event.persisted) location.reload();
-});

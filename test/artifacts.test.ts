@@ -24,7 +24,7 @@ const base =
     /\/$/,
     "",
   );
-const origin = (process.env.ASTRO_SITE_ORIGIN || "https://example.com").replace(
+const origin = (process.env.ASTRO_SITE_ORIGIN || site.origin).replace(
   /\/$/,
   "",
 );
@@ -209,38 +209,22 @@ test("consent and analytics match the public build settings", () => {
 });
 
 test("documentation controls match the configured site", () => {
-  if (!documentationPath) {
-    const home = pages.get(`${base}/`);
-    assert.ok(home);
-    assert.ok(
-      !home.nodes.some(
-        (node) =>
-          node.tagName === "button" &&
-          attr(node, "aria-label") === "Search documentation",
-      ),
+  for (const [path, { nodes }] of pages) {
+    const search = nodes.find(
+      (node) => attr(node, "data-site-search") !== undefined,
     );
-    return;
+    assert.equal(!!search, !!documentationPath, path);
+    if (documentationPath) {
+      assert.ok(
+        nodes.some(
+          (node) =>
+            node.tagName === "a" &&
+            attr(node, "href") === `${base}${documentationPath}`,
+        ),
+        path,
+      );
+    }
   }
-  const destination = `${base}${documentationPath}`;
-  for (const path of [`${base}/`, `${base}/404.html`]) {
-    const page = pages.get(path);
-    assert.ok(page, path);
-    assert.ok(
-      page.nodes.some(
-        (node) => node.tagName === "a" && attr(node, "href") === destination,
-      ),
-      path,
-    );
-  }
-  const documentation = pages.get(destination);
-  assert.ok(documentation, destination);
-  assert.ok(
-    documentation.nodes.some(
-      (node) =>
-        node.tagName === "button" &&
-        attr(node, "aria-label") === "Search documentation",
-    ),
-  );
 });
 
 test("internal links, assets, and fragments resolve within the build", () => {

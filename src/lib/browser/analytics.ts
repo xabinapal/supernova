@@ -1,4 +1,4 @@
-import { cookiePath, cookiePrefix } from "../../data/cookies";
+import { cookiePath } from "../../data/cookies";
 
 declare global {
   interface Window {
@@ -12,7 +12,7 @@ declare global {
 export function createAnalytics(measurementId: string) {
   const configured = /^G-[A-Z0-9]+$/.test(measurementId);
   let started = false;
-  if (!configured) return { update: () => false };
+  if (!configured) return { cookies: [], update: () => false };
 
   const analyticsWindow = window;
   const dataLayer = analyticsWindow.dataLayer ?? [];
@@ -31,6 +31,10 @@ export function createAnalytics(measurementId: string) {
   });
 
   return {
+    cookies: [
+      { name: "_ga", path: cookiePath },
+      { name: `_ga_${measurementId.slice(2)}`, path: cookiePath },
+    ],
     update(accepted: boolean) {
       analyticsWindow[`ga-disable-${measurementId}`] = !accepted;
       gtag("consent", "update", {
@@ -46,7 +50,6 @@ export function createAnalytics(measurementId: string) {
           send_page_view: false,
           cookie_domain: "none",
           cookie_path: cookiePath,
-          cookie_prefix: cookiePrefix,
           allow_google_signals: false,
           allow_ad_personalization_signals: false,
           // Do not transmit query strings or URL fragments.

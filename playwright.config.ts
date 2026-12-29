@@ -13,6 +13,10 @@ const base =
 
 export default defineConfig({
   testDir: "./test/browser",
+  testIgnore:
+    process.env.RUN_INTEGRATION_TESTS === "true"
+      ? []
+      : /integrations\.spec\.ts$/,
   use: { baseURL, trace: "retain-on-failure" },
   webServer: {
     command: `npm run preview -- --host 127.0.0.1 --port ${port} --ignore-lock`,

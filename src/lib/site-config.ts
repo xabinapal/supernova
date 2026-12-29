@@ -13,6 +13,7 @@ import tailwindcss from "@tailwindcss/vite";
 import llmsTxt from "astro-llms-txt";
 import { loadEnv } from "vite";
 import { isNoindexPath, shouldNoindexBuild } from "./indexing.ts";
+import { site } from "./site.ts";
 
 export function createSiteConfig(
   extraIntegrations: AstroIntegration[] = [],
@@ -25,7 +26,7 @@ export function createSiteConfig(
   const noindex = shouldNoindexBuild(environment.SITE_NOINDEX);
   const base = process.env.ASTRO_BASE_PATH || "/";
   return {
-    site: process.env.ASTRO_SITE_ORIGIN || "https://example.com",
+    site: process.env.ASTRO_SITE_ORIGIN || site.origin,
     base,
     outDir: process.env.ASTRO_OUTPUT_DIR || "./dist",
     output: "static",
