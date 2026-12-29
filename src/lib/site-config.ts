@@ -1,4 +1,4 @@
-import { appendFile, readdir, rename, unlink } from "node:fs/promises";
+import { readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { URL } from "node:url";
 import type { AstroIntegration, AstroUserConfig } from "astro";
 import sitemap from "@astrojs/sitemap";
@@ -38,6 +38,8 @@ export function createSiteConfig(
       sitemap({
         filter: (url) => !isNoindexPath(new URL(url).pathname, base),
       }),
+      ...extraIntegrations,
+      llmsTxt({ llmsFullTxt: false }),
       {
         name: "static-site-output",
         hooks: {
@@ -55,17 +57,17 @@ export function createSiteConfig(
               new URL("sitemap.xml", dir),
             );
             await unlink(new URL("sitemap-index.xml", dir));
-            if (noindex) {
-              await appendFile(
-                new URL("_headers", dir),
-                "\n/*\n  X-Robots-Tag: noindex\n",
-              );
-            }
+
+            const headers = new URL("_headers", dir);
+            const prefix = base.replace(/^\/+|\/+$/g, "");
+            let rules = await readFile(headers, "utf8");
+            if (prefix)
+              rules = rules.replace(/^\/_astro\//m, `/${prefix}/_astro/`);
+            if (noindex) rules += "\n/*\n  X-Robots-Tag: noindex\n";
+            await writeFile(headers, rules);
           },
         },
       },
-      ...extraIntegrations,
-      llmsTxt({ llmsFullTxt: false }),
     ],
     vite: {
       plugins: [tailwindcss()],

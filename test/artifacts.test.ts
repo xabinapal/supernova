@@ -267,8 +267,14 @@ test("internal links, assets, and fragments resolve within the build", () => {
   }
 });
 
-test("Cloudflare headers declare UTF-8 and respect site-wide noindex", async () => {
+test("Cloudflare headers cover the asset path, UTF-8 and indexing", async () => {
   const headers = await readFile(join(dist, "_headers"), "utf8");
+  assert.ok(
+    headers.includes(
+      `\n${base}/_astro/*\n  Cache-Control: public, max-age=31536000, immutable`,
+    ),
+    "Fingerprint-based caching must match the deployed asset path",
+  );
   // Local Wrangler supplies a charset even when deployed assets lack one.
   assert.match(
     headers,

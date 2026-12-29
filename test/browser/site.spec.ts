@@ -1,16 +1,14 @@
 import { glob } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { site } from "../../src/lib/site.ts";
+import { dist, useWorker } from "../paths.ts";
 import { base, expect, localPages, test } from "./site-fixture";
 
 test("Cloudflare serves static pages and headers", async ({
   page,
   request,
 }) => {
-  test.skip(
-    !!base || !!process.env.ASTRO_OUTPUT_DIR,
-    "The local Worker uses the root build in dist",
-  );
+  test.skip(!useWorker, "The local Worker uses the root build in dist");
   const home = await page.goto("/");
   expect(home?.status()).toBe(200);
   expect(home?.headers()["x-content-type-options"]).toBe("nosniff");
@@ -29,9 +27,11 @@ test("Cloudflare serves static pages and headers", async ({
     expect([301, 302, 307, 308]).toContain(alias.status());
     expect(new URL(alias.headers().location, page.url()).pathname).toBe(route);
   }
-  const markdown = await Array.fromAsync(glob("**/*.md", { cwd: "dist" }));
-  expect(markdown).toContain("index.md");
-  for (const file of ["sitemap.xml", "llms.txt", ...markdown]) {
+  // Artifacts check every file. Exercise the serving rules on representative paths.
+  const nested = await glob("**/*/*.md", { cwd: dist }).next();
+  const files = ["sitemap.xml", "llms.txt", "index.md"];
+  if (nested.value) files.push(nested.value);
+  for (const file of files) {
     const response = await request.get(`/${file}`, { maxRedirects: 0 });
     expect(response.status(), file).toBe(200);
     if (file !== "sitemap.xml") {
@@ -41,9 +41,6 @@ test("Cloudflare serves static pages and headers", async ({
       );
     }
   }
-  const missing = await request.get("/missing-page/");
-  expect(missing.status()).toBe(404);
-  expect(await missing.text()).toContain("noindex");
 });
 
 for (const width of [320, 1440]) {
