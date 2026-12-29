@@ -1,19 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { documentationPath } from "../../src/data/documentation.ts";
 import { site } from "../../src/lib/site.ts";
-import { expect, test } from "./site-fixture";
+import { base, expect, test } from "./site-fixture";
 
-const base =
-  `/${(process.env.ASTRO_BASE_PATH || "").replace(/^\/+|\/+$/g, "")}`.replace(
-    /\/$/,
-    "",
-  );
-const secondary = site.navigation.find(
-  (item) =>
-    item.path.startsWith("/") &&
-    !item.path.startsWith("//") &&
-    item.path !== "/",
-);
+const secondary = site.navigation.find(({ path }) => /^\/[^/?#]/.test(path));
 const groups: readonly {
   label: string;
   items: readonly { label: string; path: string }[];
@@ -84,7 +74,7 @@ test("late webfonts do not reflow the heading or navigation", async ({
   }
 });
 
-test("desktop navigation identifies the current page and follows a link", async ({
+test("desktop navigation identifies the current page and follows a link @subpath", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -276,20 +266,13 @@ for (const width of [375, 1280]) {
       await expect(nav).toBeVisible();
       await expect(page.locator(".desktop-nav")).toBeHidden();
       await expect(page.locator(".menu-toggle")).toBeHidden();
-      const link = nav
-        .locator('a[href^="/"]:not([href^="//"]):visible')
-        .first();
-      test.skip(
-        !(await link.count()),
-        "No local navigation link is configured",
-      );
-      const href = await link.getAttribute("href");
-      if (!href)
-        throw new Error("A navigation link is missing its destination");
-      const destination = new URL(href, page.url()).href;
-      await link.click();
-      await expect(page).toHaveURL(destination);
-      await expect(page.locator("main h1")).toBeVisible();
+      if (secondary) {
+        await nav
+          .getByRole("link", { name: secondary.label, exact: true })
+          .click();
+        await expect(page).toHaveURL(`${base}${secondary.path}`);
+        await expect(page.locator("main h1")).toBeVisible();
+      }
     } finally {
       await context.close();
     }

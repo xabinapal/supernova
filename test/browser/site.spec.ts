@@ -1,10 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { site } from "../../src/lib/site.ts";
-import { expect, localPages, test } from "./site-fixture";
+import { base, expect, localPages, test } from "./site-fixture";
 
-const base = (process.env.ASTRO_BASE_PATH || "").replace(/\/$/, "");
-
-test("Markdown and llms.txt open as UTF-8", async ({ page }) => {
+test("Markdown and llms.txt open as UTF-8 @subpath", async ({ page }) => {
   for (const file of ["index.md", "llms.txt"]) {
     const response = await page.goto(`${base}/${file}`);
     expect(response?.status(), file).toBe(200);
@@ -77,7 +75,7 @@ for (const width of [320, 1440]) {
   }
 }
 
-test("the skip link receives focus and missing pages return 404", async ({
+test("the skip link receives focus and missing pages return 404 @subpath", async ({
   page,
 }) => {
   const home = await page.goto(`${base}/`);
@@ -86,7 +84,7 @@ test("the skip link receives focus and missing pages return 404", async ({
   await expect(
     page.getByRole("link", { name: site.skipLinkLabel }),
   ).toBeFocused();
-  const missing = await page.goto(`${base}/missing-page/`);
+  const missing = await page.goto(`${base}/missing-page`);
   expect(missing?.status()).toBe(404);
   await expect(page.locator("main h1")).toBeVisible();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute(

@@ -47,8 +47,16 @@ jobs:
       - name: run release gates
         run: make release-gates
       - name: check project paths
-        run: ASTRO_SITE_ORIGIN=https://example.invalid ASTRO_BASE_PATH=/project make test-artifacts test-browser test-integrations
+        env:
+          ASTRO_SITE_ORIGIN: https://example.invalid
+          ASTRO_BASE_PATH: /project
+          SITE_NOINDEX: "false"
+          CHECK_PROJECT_PATHS: "true"
+        run: make test-artifacts test-browser test-integrations
       - name: check preview indexing
+        env:
+          ASTRO_SITE_ORIGIN: https://example.invalid
+          SITE_NOINDEX: "true"
         run: |
-          SITE_NOINDEX=true ASTRO_SITE_ORIGIN=https://example.invalid ASTRO_BASE_PATH=/ make test-artifacts
-          SITE_NOINDEX=true ASTRO_SITE_ORIGIN=https://example.invalid ASTRO_BASE_PATH=/project make test-artifacts
+          ASTRO_BASE_PATH=/ make test-artifacts
+          ASTRO_BASE_PATH=/project make test-artifacts

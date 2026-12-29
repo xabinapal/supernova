@@ -1,4 +1,4 @@
-import { test as base, expect, type Locator } from "@playwright/test";
+import { test as playwright, expect, type Locator } from "@playwright/test";
 import { site } from "../../src/lib/site.ts";
 
 export const localPages = [
@@ -11,7 +11,7 @@ export const localPages = [
   ]),
 ];
 
-export const test = base.extend({
+export const test = playwright.extend({
   page: async ({ page, baseURL }, use) => {
     if (!baseURL) throw new Error("Browser tests require a base URL");
     const context = page.context();
@@ -30,6 +30,7 @@ export const test = base.extend({
   },
 });
 export { expect };
+export { base } from "../paths.ts";
 
 export async function expectNoticeInView(notice: Locator, panel?: Locator) {
   await expect(notice).toBeVisible();

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import test from "node:test";
 import { URL } from "node:url";
 import { parse } from "parse5";
@@ -9,6 +10,7 @@ import { loadEnv } from "vite";
 import { documentationPath } from "../src/data/documentation.ts";
 import { site } from "../src/lib/site.ts";
 import { isNoindexPath } from "../src/lib/indexing.ts";
+import { base, dist } from "./paths.ts";
 
 type HtmlNode = {
   nodeName: string;
@@ -19,11 +21,6 @@ type HtmlNode = {
 };
 type Page = { nodes: HtmlNode[]; errors: string[]; ids: Set<string> };
 
-const base =
-  `/${(process.env.ASTRO_BASE_PATH || "").replace(/^\/+|\/+$/g, "")}`.replace(
-    /\/$/,
-    "",
-  );
 const origin = (process.env.ASTRO_SITE_ORIGIN || site.origin).replace(
   /\/$/,
   "",
@@ -32,7 +29,6 @@ const env = loadEnv(process.env.NODE_ENV || "production", process.cwd(), [
   "SITE_",
   "PUBLIC_",
 ]);
-const dist = resolve(process.env.ARTIFACT_DIR || "dist");
 
 async function filesUnder(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -412,7 +408,22 @@ test("manifest, JSON-LD, and media reference valid generated assets", async () =
   }
 });
 
-test("per-page scripts and styles remain within budgets", async () => {
+const assetSizes = new Map<string, number>();
+function assetBytes(files: Iterable<string>, extension: string) {
+  let total = 0;
+  for (const file of files) {
+    if (!file.endsWith(extension)) continue;
+    let size = assetSizes.get(file);
+    if (size === undefined) {
+      size = statSync(file).size;
+      assetSizes.set(file, size);
+    }
+    total += size;
+  }
+  return total;
+}
+
+test("per-page scripts and styles remain within budgets", () => {
   for (const [path, { nodes }] of pages) {
     const targets = new Set(
       nodes.flatMap((node) => {
@@ -422,21 +433,14 @@ test("per-page scripts and styles remain within budgets", async () => {
             : node.tagName === "link" && attr(node, "rel") === "stylesheet"
               ? attr(node, "href")
               : undefined;
-        return value?.startsWith(`${base}/_astro/`) ? [value] : [];
+        return value?.startsWith(`${base}/_astro/`)
+          ? [join(dist, value.slice(base.length + 1))]
+          : [];
       }),
     );
     for (const extension of [".js", ".css"]) {
-      const sizes = await Promise.all(
-        [...targets]
-          .filter((target) => target.endsWith(extension))
-          .map(
-            async (target) =>
-              (await readFile(join(dist, target.slice(base.length + 1))))
-                .length,
-          ),
-      );
       assert.ok(
-        sizes.reduce((sum, size) => sum + size, 0) <= 160 * 1024,
+        assetBytes(targets, extension) <= 160 * 1024,
         `${path}: ${extension} exceeds 160 KiB`,
       );
     }

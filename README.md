@@ -64,6 +64,9 @@ Browser checks require Chromium: `npx playwright install --only-shell chromium`.
 On Linux, Playwright may also need system dependencies (`--with-deps`). Run
 `make help` to see all available commands.
 
+CI runs the full suite for the configured path. The extra `/project` build
+runs the artifact checks and browser tests marked `@subpath`.
+
 ## Deploy
 
 In the repository's **Settings → Pages**, select **GitHub Actions** as the

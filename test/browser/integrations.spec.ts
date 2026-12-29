@@ -1,6 +1,5 @@
-import { expect, expectNoticeInView, test } from "./site-fixture";
+import { base, expect, expectNoticeInView, test } from "./site-fixture";
 
-const base = (process.env.ASTRO_BASE_PATH || "").replace(/\/$/, "");
 const footerButton = '.site-footer [data-cc="show-preferencesModal"]';
 
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
@@ -55,7 +54,7 @@ for (const width of [390, 1440]) {
   });
 }
 
-test("consent gates optional services and honors withdrawal", async ({
+test("consent gates optional services and honors withdrawal @subpath", async ({
   page,
 }) => {
   const requests: string[] = [];
@@ -190,7 +189,7 @@ test("the cookie notice stays in view during navigation and preferences", async 
   expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
 });
 
-test("a root site's consent does not authorize a project site", async ({
+test("a root site's consent does not authorize a project site @subpath", async ({
   page,
 }) => {
   test.skip(!base, "Requires a project-path integration fixture");
