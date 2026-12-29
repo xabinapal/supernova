@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import {
   glob,
   readdir,
@@ -6,6 +7,7 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
+import { join } from "node:path";
 import { URL } from "node:url";
 import type { AstroIntegration, AstroUserConfig } from "astro";
 import sitemap from "@astrojs/sitemap";
@@ -70,6 +72,8 @@ export function createSiteConfig(
             for await (const name of glob(["**/*.md", "llms.txt"], {
               cwd: dir,
             })) {
+              // Preserve downloads copied verbatim from public/.
+              if (existsSync(join("public", name))) continue;
               const file = new URL(name, dir);
               const text = utf8.decode(await readFile(file));
               await writeFile(file, `\uFEFF${text}`);
