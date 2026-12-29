@@ -5,11 +5,9 @@ import { join, resolve } from "node:path";
 // Keep non-delivering fixture values out of the release artifact.
 await mkdir(".tmp", { recursive: true });
 const fixture = await mkdtemp(resolve(".tmp/integrations."));
-const output = join(fixture, "dist");
 const env = {
   ...process.env,
-  ASTRO_OUTPUT_DIR: output,
-  ARTIFACT_DIR: output,
+  ASTRO_OUTPUT_DIR: join(fixture, "dist"),
   PUBLIC_ENABLE_CONSENT: "true",
   RUN_INTEGRATION_TESTS: "true",
   PUBLIC_GA_MEASUREMENT_ID: "G-TEST12345",

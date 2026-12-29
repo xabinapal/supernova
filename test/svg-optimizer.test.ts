@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
 import test from "node:test";
-import { build } from "astro";
 import { svgoOptimizer } from "astro/config";
-import { parse, serializeOuter, type DefaultTreeAdapterMap } from "parse5";
 import sharp from "sharp";
 
 // Exercise the selector adapter used by SVGO's default preset. The three
@@ -53,56 +49,4 @@ test("SVGO's CommonJS entry remains usable with the pinned Node version", async 
   const { optimize } = requireFromAstro("svgo");
   const optimized = optimize(svg, { path: "fixture.svg" }).data;
   assert.deepEqual(await pixels(optimized), expected);
-});
-
-test("Astro builds an optimized SVG component under a project subpath", async () => {
-  await mkdir(".tmp", { recursive: true });
-  const root = await mkdtemp(resolve(".tmp/svg-build-"));
-  try {
-    await mkdir(join(root, "src/pages"), { recursive: true });
-    await writeFile(join(root, "src/fixture.svg"), svg);
-    await writeFile(
-      join(root, "src/pages/index.astro"),
-      '---\nimport Image from "../fixture.svg";\n---\n<html lang="en"><body><Image /><a href={import.meta.env.BASE_URL.replace(/\\/$/, "") + "/"}>Home</a></body></html>',
-    );
-    await build({
-      root,
-      site: "https://example.test",
-      base: "/project",
-      configFile: false,
-      logLevel: "error",
-      experimental: { svgOptimizer: svgoOptimizer() },
-    });
-    const document = parse(
-      await readFile(join(root, "dist/index.html"), "utf8"),
-    );
-    type Node = DefaultTreeAdapterMap["node"];
-    type Element = DefaultTreeAdapterMap["element"];
-    const elements = (node: Node): Node[] => [
-      node,
-      ...("childNodes" in node ? node.childNodes.flatMap(elements) : []),
-    ];
-    const nodes = elements(document);
-    const image = nodes.find(
-      (node): node is Element => "tagName" in node && node.tagName === "svg",
-    );
-    assert.ok(image, "the built page renders its SVG component");
-    let renderedSvg = serializeOuter(image);
-    if (!image.attrs.some((attribute) => attribute.name === "xmlns")) {
-      renderedSvg = renderedSvg.replace(
-        "<svg",
-        '<svg xmlns="http://www.w3.org/2000/svg"',
-      );
-    }
-    assert.deepEqual(await pixels(renderedSvg), expected);
-    const link = nodes.find(
-      (node): node is Element => "tagName" in node && node.tagName === "a",
-    );
-    assert.equal(
-      link?.attrs.find((attribute) => attribute.name === "href")?.value,
-      "/project/",
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
 });

@@ -4,5 +4,6 @@ const measurementId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID?.trim() ?? "";
 
 <div data-cookie-consent data-analytics-id={measurementId}></div>
 <script>
-import "../../lib/browser/cookie-consent";
+import { setupConsent } from "../../lib/browser/cookie-consent";
+await setupConsent();
 </script>

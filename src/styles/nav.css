@@ -52,10 +52,6 @@
   display: block;
   padding: 0.75rem 1rem;
 }
-.no-js-nav a {
-  display: inline-block;
-  padding: 0.5rem;
-}
 .desktop-nav a,
 .site-footer a {
   color: inherit;
@@ -137,16 +133,25 @@
     border-bottom: 1px solid var(--border);
   }
 }
-@media (scripting: none) {
+/* The same links and native disclosure controls work without Alpine. */
+html:not(.nav-pending, .has-nav) {
   .desktop-nav,
   .menu-toggle {
     display: none;
   }
+  .nav-sheet {
+    display: block;
+  }
+  .nav-sheet a {
+    display: inline-block;
+    padding-block: 0.75rem;
+  }
 }
 
-.site-search[hidden] {
-  display: none;
+html:has(.site-search-dialog:modal) {
+  overflow-y: hidden;
 }
+
 .site-search-trigger,
 .site-search-close {
   display: inline-flex;

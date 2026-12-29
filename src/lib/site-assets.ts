@@ -8,3 +8,11 @@ export const socialImage = {
   type: "image/png",
   alt: `${site.name} logo`,
 } as const;
+
+// System fonts need no downloads. Sites can select critical WOFF2 URLs per page.
+export function fontPreloads(
+  _path: string,
+  _structuredData: object[],
+): readonly string[] {
+  return [];
+}

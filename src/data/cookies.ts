@@ -1,10 +1,9 @@
-// Cookie paths are not isolated when one deployment is nested under another.
-export const cookiePath = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
-const scope = Array.from(new TextEncoder().encode(cookiePath), (byte) =>
-  byte.toString(16).padStart(2, "0"),
-).join("");
-export const cookiePrefix = `site_${scope}`;
-export const consentCookieName = `${cookiePrefix}_consent`;
+export const consentEnabled = import.meta.env.PUBLIC_ENABLE_CONSENT === "true";
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+export const cookiePath = `${base}/`;
+// Project pages can also see root cookies, so give each path its own name.
+export const consentCookieName = `site_consent${base.replaceAll("/", "_")}`;
 
 /** Inventory shared by the consent dialog and project privacy documentation. */
 export const cookieTechnologies = [
@@ -18,8 +17,82 @@ export const cookieTechnologies = [
   {
     category: "analytics",
     service: "Google Analytics 4",
-    name: `${cookiePrefix}_ga, ${cookiePrefix}_ga_*`,
+    name: "_ga, _ga_*",
     purpose: "Measure site usage when enabled",
     duration: "Up to 2 years",
   },
 ] as const;
+
+export const consentCategories = {
+  necessary: { enabled: true, readOnly: true },
+  analytics: { enabled: false },
+};
+
+function cookieTable(
+  category: (typeof cookieTechnologies)[number]["category"],
+) {
+  return {
+    headers: {
+      service: "Service",
+      name: "Cookie",
+      purpose: "Purpose",
+      duration: "Duration",
+    },
+    body: cookieTechnologies
+      .filter((item) => item.category === category)
+      .map(({ service, name, purpose, duration }) => ({
+        service,
+        name,
+        purpose,
+        duration,
+      })),
+  };
+}
+
+export const consentLanguage = {
+  default: "en",
+  translations: {
+    en: {
+      consentModal: {
+        title: "Cookie preferences",
+        description:
+          "Choose whether to allow optional analytics. You can change your choice at any time.",
+        acceptAllBtn: "Accept all",
+        acceptNecessaryBtn: "Reject optional",
+        showPreferencesBtn: "Manage preferences",
+      },
+      preferencesModal: {
+        title: "Cookie preferences",
+        acceptAllBtn: "Accept all",
+        acceptNecessaryBtn: "Reject optional",
+        savePreferencesBtn: "Save preferences",
+        closeIconLabel: "Close",
+        sections: [
+          {
+            title: "Your choice",
+            description:
+              "You can change your preferences using the link in the footer.",
+          },
+          {
+            title: "Necessary",
+            description: "These remember your consent choice.",
+            linkedCategory: "necessary",
+            cookieTable: {
+              caption: "Necessary cookies",
+              ...cookieTable("necessary"),
+            },
+          },
+          {
+            title: "Analytics",
+            description: "Allow optional analytics to understand site usage.",
+            linkedCategory: "analytics",
+            cookieTable: {
+              caption: "Analytics cookies",
+              ...cookieTable("analytics"),
+            },
+          },
+        ],
+      },
+    },
+  },
+};

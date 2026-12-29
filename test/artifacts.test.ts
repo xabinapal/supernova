@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
+import { statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import test from "node:test";
 import { URL } from "node:url";
 import { parse } from "parse5";
-import { XMLParser, XMLValidator } from "fast-xml-parser";
+import { DOMParser, onWarningStopParsing } from "@xmldom/xmldom";
 import { loadEnv } from "vite";
 import { documentationPath } from "../src/data/documentation.ts";
 import { site } from "../src/lib/site.ts";
+import { isNoindexPath } from "../src/lib/indexing.ts";
+import { base, dist } from "./paths.ts";
 
 type HtmlNode = {
   nodeName: string;
@@ -18,12 +21,7 @@ type HtmlNode = {
 };
 type Page = { nodes: HtmlNode[]; errors: string[]; ids: Set<string> };
 
-const base =
-  `/${(process.env.ASTRO_BASE_PATH || "").replace(/^\/+|\/+$/g, "")}`.replace(
-    /\/$/,
-    "",
-  );
-const origin = (process.env.ASTRO_SITE_ORIGIN || "https://example.com").replace(
+const origin = (process.env.ASTRO_SITE_ORIGIN || site.origin).replace(
   /\/$/,
   "",
 );
@@ -31,7 +29,6 @@ const env = loadEnv(process.env.NODE_ENV || "production", process.cwd(), [
   "SITE_",
   "PUBLIC_",
 ]);
-const dist = resolve(process.env.ARTIFACT_DIR || "dist");
 
 async function filesUnder(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -165,7 +162,27 @@ test("generated pages have valid HTML and complete page metadata", () => {
     assert.ok(attr(meta(nodes, "name", "twitter:image"), "content"), path);
     assert.ok(attr(meta(nodes, "name", "twitter:card"), "content"), path);
     const robots = attr(meta(nodes, "name", "robots"), "content");
-    if (path.endsWith("/404.html")) assert.match(robots ?? "", /noindex/);
+    const noindex = isNoindexPath(path, base);
+    assert.equal(robots, noindex ? "noindex,follow" : "index,follow", path);
+  }
+});
+
+test("font preloads are unique local WOFF2 assets in the head", () => {
+  for (const [path, { nodes }] of pages) {
+    const body = nodes.findIndex((node) => node.tagName === "body");
+    const seen = new Set<string>();
+    for (const [index, node] of nodes.entries()) {
+      if (node.tagName !== "link" || attr(node, "as") !== "font") continue;
+      const href = attr(node, "href");
+      assert.ok(index < body, path);
+      assert.equal(attr(node, "rel"), "preload", path);
+      assert.equal(attr(node, "type"), "font/woff2", path);
+      assert.ok(attr(node, "crossorigin") !== undefined, path);
+      assert.ok(href, path);
+      assert.ok(href.endsWith(".woff2") && paths.has(href), path);
+      assert.ok(!seen.has(href), `${path}: duplicate font preload ${href}`);
+      seen.add(href);
+    }
   }
 });
 
@@ -177,43 +194,33 @@ test("consent and analytics match the public build settings", () => {
       (node) => attr(node, "data-cookie-consent") !== undefined,
     );
     assert.equal(!!host, consent, path);
+    const preferences = nodes.filter(
+      (node) => attr(node, "data-cc") === "show-preferencesModal",
+    );
+    assert.equal(preferences.length > 0, consent, path);
+    for (const button of preferences)
+      assert.ok(attr(button, "disabled") !== undefined, path);
     if (host) assert.ok(attr(host, "data-analytics-id") === id, path);
   }
 });
 
 test("documentation controls match the configured site", () => {
-  if (!documentationPath) {
-    const home = pages.get(`${base}/`);
-    assert.ok(home);
-    assert.ok(
-      !home.nodes.some(
-        (node) =>
-          node.tagName === "button" &&
-          attr(node, "aria-label") === "Search documentation",
-      ),
+  for (const [path, { nodes }] of pages) {
+    const search = nodes.find(
+      (node) => attr(node, "data-site-search") !== undefined,
     );
-    return;
+    assert.equal(!!search, !!documentationPath, path);
+    if (documentationPath) {
+      assert.ok(
+        nodes.some(
+          (node) =>
+            node.tagName === "a" &&
+            attr(node, "href") === `${base}${documentationPath}`,
+        ),
+        path,
+      );
+    }
   }
-  const destination = `${base}${documentationPath}`;
-  for (const path of [`${base}/`, `${base}/404.html`]) {
-    const page = pages.get(path);
-    assert.ok(page, path);
-    assert.ok(
-      page.nodes.some(
-        (node) => node.tagName === "a" && attr(node, "href") === destination,
-      ),
-      path,
-    );
-  }
-  const documentation = pages.get(destination);
-  assert.ok(documentation, destination);
-  assert.ok(
-    documentation.nodes.some(
-      (node) =>
-        node.tagName === "button" &&
-        attr(node, "aria-label") === "Search documentation",
-    ),
-  );
 });
 
 test("internal links, assets, and fragments resolve within the build", () => {
@@ -284,35 +291,25 @@ test("robots and sitemap list the public pages", async () => {
     .filter((file) => /^sitemap.*\.xml$/.test(file));
   assert.deepEqual(sitemapFiles, ["sitemap.xml"]);
   const sitemap = await readFile(join(dist, "sitemap.xml"), "utf8");
-  assert.equal(XMLValidator.validate(sitemap), true);
-  const parser = new XMLParser({ ignoreAttributes: false });
-  const parsed = parser.parse(sitemap).urlset;
+  const parser = new DOMParser({ onError: onWarningStopParsing });
+  const root = parser.parseFromString(
+    sitemap,
+    "application/xml",
+  ).documentElement;
+  assert.equal(root?.localName, "urlset");
   assert.equal(
-    parsed["@_xmlns"],
+    root.namespaceURI,
     "http://www.sitemaps.org/schemas/sitemap/0.9",
   );
-  const entries: { loc: string }[] = Array.isArray(parsed.url)
-    ? parsed.url
-    : [parsed.url];
-  const urls = entries.map((entry) => entry.loc);
+  const urls = Array.from(root.getElementsByTagName("url"), (entry) => {
+    const loc = entry.getElementsByTagName("loc");
+    assert.equal(loc.length, 1);
+    return loc[0].textContent;
+  });
   assert.equal(new Set(urls).size, urls.length);
-  for (const url of urls) {
-    const path = new URL(url).pathname;
-    const page = pages.get(path) ?? pages.get(`${path}/`);
-    assert.ok(page, path);
-    assert.doesNotMatch(
-      attr(meta(page.nodes, "name", "robots"), "content") ?? "",
-      /noindex/i,
-      path,
-    );
-  }
-  assert.ok(urls.includes(`${origin}${base}/`));
-  const indexablePages = [...pages]
-    .filter(
-      ([, { nodes }]) =>
-        !/noindex/i.test(attr(meta(nodes, "name", "robots"), "content") ?? ""),
-    )
-    .map(([path]) => `${origin}${path}`);
+  const indexablePages = [...pages.keys()]
+    .filter((path) => !isNoindexPath(path, base))
+    .map((path) => `${origin}${path}`);
   assert.deepEqual(new Set(urls), new Set(indexablePages));
   assert.deepEqual(
     [...robots.matchAll(/^Sitemap:[ \t]*(\S+)[ \t]*$/gm)].map(
@@ -347,14 +344,11 @@ test("LLM index and Markdown alternatives cover indexable pages", async () => {
     const describedBy = nodes.filter(
       (node) => node.tagName === "link" && attr(node, "rel") === "describedby",
     );
-    const noindex = /noindex/i.test(
-      attr(meta(nodes, "name", "robots"), "content") ?? "",
-    );
     const markdownPath =
       path === `${base}/`
         ? `${path}index.md`
         : `${path.replace(/(?:\/|\.html)$/, "")}.md`;
-    if (noindex) {
+    if (isNoindexPath(path, base)) {
       assert.deepEqual(alternate, [], path);
       assert.deepEqual(describedBy, [], path);
       assert.ok(!paths.has(markdownPath), markdownPath);
@@ -431,7 +425,22 @@ test("manifest, JSON-LD, and media reference valid generated assets", async () =
   }
 });
 
-test("per-page scripts and styles remain within budgets", async () => {
+const assetSizes = new Map<string, number>();
+function assetBytes(files: Iterable<string>, extension: string) {
+  let total = 0;
+  for (const file of files) {
+    if (!file.endsWith(extension)) continue;
+    let size = assetSizes.get(file);
+    if (size === undefined) {
+      size = statSync(file).size;
+      assetSizes.set(file, size);
+    }
+    total += size;
+  }
+  return total;
+}
+
+test("per-page scripts and styles remain within budgets", () => {
   for (const [path, { nodes }] of pages) {
     const targets = new Set(
       nodes.flatMap((node) => {
@@ -441,21 +450,14 @@ test("per-page scripts and styles remain within budgets", async () => {
             : node.tagName === "link" && attr(node, "rel") === "stylesheet"
               ? attr(node, "href")
               : undefined;
-        return value?.startsWith(`${base}/_astro/`) ? [value] : [];
+        return value?.startsWith(`${base}/_astro/`)
+          ? [join(dist, value.slice(base.length + 1))]
+          : [];
       }),
     );
     for (const extension of [".js", ".css"]) {
-      const sizes = await Promise.all(
-        [...targets]
-          .filter((target) => target.endsWith(extension))
-          .map(
-            async (target) =>
-              (await readFile(join(dist, target.slice(base.length + 1))))
-                .length,
-          ),
-      );
       assert.ok(
-        sizes.reduce((sum, size) => sum + size, 0) <= 160 * 1024,
+        assetBytes(targets, extension) <= 160 * 1024,
         `${path}: ${extension} exceeds 160 KiB`,
       );
     }

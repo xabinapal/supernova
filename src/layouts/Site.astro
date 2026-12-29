@@ -3,7 +3,7 @@ import SiteShell from "./SiteShell.astro";
 import SkipLink from "../components/site/SkipLink.astro";
 import SiteMetadata from "../components/site/SiteMetadata.astro";
 import { fullPageTitle, site } from "../lib/site";
-import { socialImage } from "../lib/social-image";
+import { socialImage } from "../lib/site-assets";
 import { isNoindexPath } from "../lib/indexing.ts";
 import { withBase } from "../lib/urls";
 import "../styles/global.css";
@@ -27,13 +27,7 @@ const {
   description,
   path,
   type = "website",
-  image = {
-    src: socialImage.src,
-    alt: socialImage.alt,
-    width: socialImage.width,
-    height: socialImage.height,
-    type: socialImage.type,
-  },
+  image = socialImage,
   structuredData = [],
 } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");

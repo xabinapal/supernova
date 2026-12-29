@@ -19,7 +19,9 @@ This installs dependencies when needed and starts the site at
 
 ## Customize
 
-- Set the site name, description, language, and navigation in `src/lib/site.ts`.
+- Set the site details, colors, navigation and labels in `src/lib/site.ts`.
+- Set the social image and any critical font preloads in `src/lib/site-assets.ts`.
+  System fonts need no preloads.
 - Edit website pages in `src/pages/`. When Starlight is installed, edit
   documentation in `src/content/docs/docs/`.
 - Reuse the components in `src/components/site/` and layouts in `src/layouts/`.
@@ -61,6 +63,9 @@ Browser checks require Chromium: `npx playwright install --only-shell chromium`.
 On Linux, Playwright may also need system dependencies (`--with-deps`). Default
 builds are tested with the local Cloudflare Worker. Run `make help` to see all
 available commands.
+
+CI runs the full suite for the configured path. The extra `/project` build
+runs the artifact checks and browser tests marked `@subpath`.
 
 ## Deploy
 
