@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import test from "node:test";
@@ -54,7 +54,11 @@ const paths = new Set(
 const pages = new Map<string, Page>(
   await Promise.all(
     files
-      .filter((file) => file.endsWith(".html"))
+      .filter(
+        (file) =>
+          file.endsWith(".html") &&
+          !existsSync(join("public", relative(dist, file))),
+      )
       .map(async (file) => {
         const name = relative(dist, file).split(sep).join("/");
         const pagePath = `${base}/${name.replace(/index\.html$/, "")}`;
