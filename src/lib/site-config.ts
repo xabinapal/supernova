@@ -74,7 +74,7 @@ export function createSiteConfig(
         PUBLIC_CLOUDFLARE_COOKIE: envField.boolean({
           context: "client",
           access: "public",
-          default: false,
+          default: true,
         }),
       },
     },
